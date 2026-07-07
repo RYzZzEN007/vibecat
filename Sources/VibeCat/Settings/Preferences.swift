@@ -1,0 +1,45 @@
+import AppKit
+
+/// UserDefaults-backed settings: character window position (per display),
+/// visibility, and window level.
+final class Preferences {
+    private let defaults = UserDefaults.standard
+
+    private enum Key {
+        static let positions = "windowPositions"
+        static let visible = "characterVisible"
+        static let alwaysOnTop = "alwaysOnTop"
+    }
+
+    var characterVisible: Bool {
+        get { defaults.object(forKey: Key.visible) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: Key.visible) }
+    }
+
+    var alwaysOnTop: Bool {
+        get { defaults.object(forKey: Key.alwaysOnTop) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: Key.alwaysOnTop) }
+    }
+
+    // MARK: - Window position (keyed per display)
+
+    func savePosition(_ origin: CGPoint, for screen: NSScreen) {
+        var positions = defaults.dictionary(forKey: Key.positions) as? [String: String] ?? [:]
+        positions[key(for: screen)] = NSStringFromPoint(origin)
+        defaults.set(positions, forKey: Key.positions)
+    }
+
+    func position(for screen: NSScreen) -> CGPoint? {
+        guard let positions = defaults.dictionary(forKey: Key.positions) as? [String: String],
+              let stored = positions[key(for: screen)] else { return nil }
+        return NSPointFromString(stored)
+    }
+
+    func clearPositions() {
+        defaults.removeObject(forKey: Key.positions)
+    }
+
+    private func key(for screen: NSScreen) -> String {
+        "\(screen.localizedName)-\(Int(screen.frame.width))x\(Int(screen.frame.height))"
+    }
+}

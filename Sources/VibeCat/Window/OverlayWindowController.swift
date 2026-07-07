@@ -53,9 +53,31 @@ final class OverlayWindowController {
         eventMonitors.forEach(NSEvent.removeMonitor)
     }
 
+    /// Restores the saved per-display position when one exists, otherwise
+    /// falls back to the bottom-right corner.
+    weak var preferences: Preferences?
+
     func show() {
-        positionBottomRight()
+        if let restored = savedPosition() {
+            window.setFrameOrigin(restored)
+        } else {
+            positionBottomRight()
+        }
         window.orderFrontRegardless()
+    }
+
+    func setVisible(_ visible: Bool) {
+        if visible {
+            window.orderFrontRegardless()
+            skView.isPaused = false
+        } else {
+            window.orderOut(nil)
+            skView.isPaused = true
+        }
+    }
+
+    func setAlwaysOnTop(_ onTop: Bool) {
+        window.level = onTop ? .floating : .normal
     }
 
     func positionBottomRight() {
@@ -65,6 +87,38 @@ final class OverlayWindowController {
             x: visible.maxX - Self.windowSize.width - Self.screenMargin,
             y: visible.minY + Self.screenMargin
         ))
+    }
+
+    /// Clamps the window so at least a paw's worth of character stays on
+    /// screen after display changes.
+    func clampToScreen() {
+        guard let screen = window.screen ?? NSScreen.main else { return }
+        let visible = screen.visibleFrame
+        var origin = window.frame.origin
+        origin.x = min(max(origin.x, visible.minX - Self.windowSize.width + 80),
+                       visible.maxX - 80)
+        origin.y = min(max(origin.y, visible.minY - 40), visible.maxY - 80)
+        if origin != window.frame.origin {
+            window.setFrameOrigin(origin)
+        }
+    }
+
+    private func savedPosition() -> CGPoint? {
+        guard let preferences else { return nil }
+        for screen in NSScreen.screens {
+            if let saved = preferences.position(for: screen) {
+                let visible = screen.visibleFrame.insetBy(dx: -Self.windowSize.width + 80, dy: -40)
+                if visible.contains(saved) {
+                    return saved
+                }
+            }
+        }
+        return nil
+    }
+
+    private func persistPosition() {
+        guard let screen = window.screen else { return }
+        preferences?.savePosition(window.frame.origin, for: screen)
     }
 
     // MARK: - Interaction
@@ -134,6 +188,7 @@ final class OverlayWindowController {
 
     private func handleMouseUp() {
         if didDrag {
+            persistPosition()
             dragEndedHandler?()
         } else {
             petHandler?(.click)
