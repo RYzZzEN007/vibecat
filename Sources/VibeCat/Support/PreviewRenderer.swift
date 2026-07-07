@@ -38,8 +38,9 @@ final class PreviewRenderDelegate: NSObject, NSApplicationDelegate {
                 container.addChild(character.node)
 
                 // Let the cable/tail simulation settle into a natural drape.
+                // Kept under 2.5s so the snapshot can't land mid-blink.
                 var time: TimeInterval = 0
-                for _ in 0..<240 {
+                for _ in 0..<140 {
                     time += 1.0 / 60.0
                     character.update(deltaTime: 1.0 / 60.0, currentTime: time)
                 }

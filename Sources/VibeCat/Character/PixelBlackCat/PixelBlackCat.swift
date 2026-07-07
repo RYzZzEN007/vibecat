@@ -1,10 +1,14 @@
 import SpriteKit
 
-/// An original chibi pixel-art black cat wearing wired earphones. Textures
-/// are authored on a small logical pixel grid (`PixelCanvas`) and scaled up
-/// with nearest-neighbor filtering, so it renders as crisp pixel art.
-/// Animation follows pixel-art convention: frame swaps (blink, tail) and
-/// pixel-aligned translations rather than free rotation.
+/// An original chibi pixel-art black cat wearing wired earphones, drawn on a
+/// logical pixel grid and scaled with nearest-neighbor filtering.
+///
+/// Anatomy: sitting pose — big rounded head with cheek bulges (~half the
+/// total height), ears on top with the earbuds seated in them, chest/body
+/// with two tucked front paws, and a curled tail that flicks.
+///
+/// All textures are built from a `CatPalette`, so fur/eye recoloring is a
+/// cheap texture rebuild (palette indirection).
 final class PixelBlackCat: SKNode, Character {
 
     /// Logical pixel size in points.
@@ -12,61 +16,87 @@ final class PixelBlackCat: SKNode, Character {
 
     // MARK: - Palette
 
-    private enum Palette {
-        static let ink = NSColor(red: 0.07, green: 0.07, blue: 0.09, alpha: 1)         // outline
-        static let fur = NSColor(red: 0.16, green: 0.16, blue: 0.19, alpha: 1)         // charcoal black
-        static let furShade = NSColor(red: 0.11, green: 0.11, blue: 0.14, alpha: 1)
-        static let chest = NSColor(red: 0.30, green: 0.30, blue: 0.34, alpha: 1)       // lighter patch
-        static let paw = NSColor(red: 0.22, green: 0.22, blue: 0.26, alpha: 1)
-        static let pink = NSColor(red: 0.95, green: 0.57, blue: 0.62, alpha: 1)
-        static let amber = NSColor(red: 1.0, green: 0.72, blue: 0.28, alpha: 1)        // eyes
-        static let lightGray = NSColor(red: 0.62, green: 0.62, blue: 0.66, alpha: 1)
-        static let budWhite = NSColor(red: 0.98, green: 0.98, blue: 0.98, alpha: 1)
-        static let cableDefault = NSColor(red: 0.88, green: 0.88, blue: 0.88, alpha: 1)
+    struct CatPalette {
+        var ink: NSColor
+        var fur: NSColor
+        var furShade: NSColor
+        var furHighlight: NSColor
+        var chest: NSColor
+        var paw: NSColor
+        var innerEar: NSColor
+        var nose: NSColor
+        var iris: NSColor
+        var detail: NSColor        // whiskers, closed-eye arcs, mouth
+        var bud: NSColor
+        var cable: NSColor
+
+        static let black = CatPalette(
+            ink: NSColor(red: 0.06, green: 0.06, blue: 0.08, alpha: 1),
+            fur: NSColor(red: 0.16, green: 0.16, blue: 0.19, alpha: 1),
+            furShade: NSColor(red: 0.11, green: 0.11, blue: 0.14, alpha: 1),
+            furHighlight: NSColor(red: 0.24, green: 0.24, blue: 0.28, alpha: 1),
+            chest: NSColor(red: 0.32, green: 0.32, blue: 0.36, alpha: 1),
+            paw: NSColor(red: 0.23, green: 0.23, blue: 0.27, alpha: 1),
+            innerEar: NSColor(red: 0.95, green: 0.57, blue: 0.62, alpha: 1),
+            nose: NSColor(red: 0.95, green: 0.57, blue: 0.62, alpha: 1),
+            iris: NSColor(red: 1.0, green: 0.72, blue: 0.28, alpha: 1),
+            detail: NSColor(red: 0.62, green: 0.62, blue: 0.66, alpha: 1),
+            bud: NSColor(red: 0.98, green: 0.98, blue: 0.98, alpha: 1),
+            cable: NSColor(red: 0.88, green: 0.88, blue: 0.88, alpha: 1)
+        )
     }
+
+    private var palette: CatPalette = .black
 
     // MARK: - Layout (root/head-local points)
 
     private enum Layout {
-        static let headRest = CGPoint(x: 0, y: 16)
-        static let headSleep = CGPoint(x: 0, y: 4)
-        static let earPosition = CGPoint(x: 32, y: 46)
-        static let earRestRotation: CGFloat = 0.07
-        static let earSleepExtra: CGFloat = 0.26
-        static let budCableStart = CGPoint(x: 62, y: -16)   // head-local
-        static let junctionOffset = CGPoint(x: 0, y: -60)   // head-local
-        static let cableExit = CGPoint(x: 24, y: -112)
-        static let pawRest = CGPoint(x: 22, y: -22)         // body-local
+        static let headRest = CGPoint(x: 0, y: 22)
+        static let headSleep = CGPoint(x: 0, y: 10)
+        static let earPosition = CGPoint(x: 21, y: 38)
+        static let earRestRotation: CGFloat = 0.06
+        static let earSleepExtra: CGFloat = 0.30
+        static let eyePosition = CGPoint(x: 17, y: 6)     // head-local, ± x
+        static let budCableStart = CGPoint(x: 25, y: 29)  // just below the buds
+        static let junctionOffset = CGPoint(x: 0, y: -52) // below chin, head-local
+        static let cableExit = CGPoint(x: 24, y: -116)
+        static let pawRestL = CGPoint(x: -4.2, y: -6.2)   // body-sprite px coords
+        static let pawRestR = CGPoint(x: 4.2, y: -6.2)
     }
 
     // MARK: - Nodes
 
     private let glow = SKShapeNode(circleOfRadius: 78)
     private var body = SKSpriteNode()
+    private var pawL = SKSpriteNode()
     private var pawR = SKSpriteNode()
     private let head = SKNode()
     private var headSprite = SKSpriteNode()
     private var earL = SKSpriteNode()
     private var earR = SKSpriteNode()
-    private var eyes = SKSpriteNode()
     private var tail = SKSpriteNode()
     private var mainCable: CableNode!
     private let budCables = SKShapeNode()
     private var junctionBead = SKSpriteNode()
     private let zzz = SKNode()
+    private var zzzSprites: [SKSpriteNode] = []
 
-    // MARK: - Textures
+    // Eye assemblies: iris + movable pupil + sparkle + lid overlay.
+    private var irises: [SKSpriteNode] = []
+    private var pupils: [SKSpriteNode] = []
+    private var lids: [SKSpriteNode] = []
 
-    private var eyeTextures: [EyeMode: SKTexture] = [:]
+    // MARK: - Textures (rebuilt on palette change)
+
+    private enum LidMode {
+        case open, half, closed, happy, dizzy
+    }
+    private var lidTextures: [LidMode: SKTexture] = [:]
+    private var currentLidMode: LidMode = .open
     private var tailFrames: [SKTexture] = []
     private var tailSleepFrame: SKTexture!
 
-    private enum EyeMode {
-        case open, half, closed, dizzy
-    }
-    private var currentEyeMode: EyeMode = .open
-
-    // MARK: - Behaviour state (mirrors EarphoneCat's state machine)
+    // MARK: - Behaviour state
 
     private(set) var state: CharacterState = .idle
     private var isSleeping: Bool { if case .sleeping = state { return true }; return false }
@@ -87,6 +117,9 @@ final class PixelBlackCat: SKNode, Character {
     private var blinkUntil: TimeInterval = 0
     private var nextTailFlick: TimeInterval = .infinity
     private var nextPawLick: TimeInterval = .infinity
+    private var nextGlance: TimeInterval = .infinity
+    private var glanceOffset = CGPoint.zero
+    private var glanceUntil: TimeInterval = 0
     private var happyUntil: TimeInterval = 0
     private var dizzyUntil: TimeInterval = 0
     private var lastHoverWiggle: TimeInterval = 0
@@ -96,7 +129,7 @@ final class PixelBlackCat: SKNode, Character {
 
     var node: SKNode { self }
 
-    let hitBounds = CGRect(x: -72, y: -110, width: 144, height: 198)
+    let hitBounds = CGRect(x: -70, y: -104, width: 140, height: 192)
 
     var preferredFPS: Int {
         switch state {
@@ -124,10 +157,10 @@ final class PixelBlackCat: SKNode, Character {
         fatalError("PixelBlackCat does not support NSCoding")
     }
 
-    // MARK: - Texture construction
+    // MARK: - Construction
 
     private func buildGlow() {
-        glow.fillColor = Palette.cableDefault.withAlphaComponent(0.15)
+        glow.fillColor = palette.cable.withAlphaComponent(0.15)
         glow.strokeColor = .clear
         glow.position = CGPoint(x: 0, y: -14)
         glow.zPosition = -2
@@ -137,34 +170,20 @@ final class PixelBlackCat: SKNode, Character {
     }
 
     private func buildBody() {
-        let c = PixelCanvas(width: 28, height: 18)
-        c.fillEllipse(cx: 14, cy: 9, rx: 13.5, ry: 8.7, Palette.ink)
-        c.fillEllipse(cx: 14, cy: 9, rx: 12.5, ry: 7.7, Palette.fur)
-        // Belly shading.
-        c.fillEllipse(cx: 14, cy: 15, rx: 8, ry: 2.8, Palette.furShade)
-        // Lighter chest patch peeking below the chin — tall soft oval.
-        c.fillEllipse(cx: 14, cy: 7.5, rx: 3.2, ry: 3.8, Palette.chest)
-        // Left front paw (the right one is a separate sprite so it can lick).
-        c.fillRect(4, 13, 6, 1, Palette.ink)
-        c.fillRect(4, 14, 6, 3, Palette.paw)
-        c.set(4, 14, Palette.ink)
-        c.set(9, 14, Palette.ink)
-
-        body = c.sprite(scale: Self.px)
-        body.position = CGPoint(x: 0, y: -58)
+        body = SKSpriteNode(texture: makeBodyTexture())
+        body.setScale(Self.px)
+        body.position = CGPoint(x: 0, y: -64)
         body.zPosition = 0
         addChild(body)
 
-        let pawCanvas = PixelCanvas(width: 6, height: 5)
-        pawCanvas.fillRect(0, 0, 6, 5, Palette.ink)
-        pawCanvas.fillRect(1, 1, 4, 3, Palette.paw)
-        pawR = pawCanvas.sprite(scale: Self.px)
-        // Paw is a child of the body sprite; compensate for the parent's
-        // texture scale so the paw isn't scaled twice.
-        pawR.setScale(1)
-        pawR.position = CGPoint(x: Layout.pawRest.x / Self.px, y: Layout.pawRest.y / Self.px)
-        pawR.zPosition = 0.3
-        body.addChild(pawR)
+        pawL = SKSpriteNode(texture: makePawTexture())
+        pawR = SKSpriteNode(texture: makePawTexture())
+        pawL.position = Layout.pawRestL
+        pawR.position = Layout.pawRestR
+        for paw in [pawL, pawR] {
+            paw.zPosition = 0.3
+            body.addChild(paw)
+        }
     }
 
     private func buildHead() {
@@ -172,132 +191,268 @@ final class PixelBlackCat: SKNode, Character {
         head.zPosition = 1.0
         addChild(head)
 
-        let c = PixelCanvas(width: 34, height: 26)
-        c.fillEllipse(cx: 17, cy: 13, rx: 16.5, ry: 12.5, Palette.ink)
-        c.fillEllipse(cx: 17, cy: 13, rx: 15.5, ry: 11.5, Palette.fur)
-        // Nose + tiny mouth.
-        c.fillRect(16, 16, 2, 1, Palette.pink)
-        c.set(14, 18, Palette.lightGray)
-        c.set(15, 19, Palette.lightGray)
-        c.set(16, 19, Palette.lightGray)
-        c.set(17, 18, Palette.lightGray)
-        // Whisker dashes.
-        for y in [13, 16] {
-            c.set(2, y, Palette.lightGray)
-            c.set(3, y, Palette.lightGray)
-            c.set(30, y, Palette.lightGray)
-            c.set(31, y, Palette.lightGray)
-        }
-        // Wired earbuds hugging the sides of the head.
-        c.fillRect(0, 12, 2, 4, Palette.budWhite)
-        c.fillRect(32, 12, 2, 4, Palette.budWhite)
-        c.set(1, 13, Palette.lightGray)
-        c.set(32, 13, Palette.lightGray)
-
-        headSprite = c.sprite(scale: Self.px)
+        headSprite = SKSpriteNode(texture: makeHeadTexture())
+        headSprite.setScale(Self.px)
         headSprite.zPosition = 0
         head.addChild(headSprite)
 
-        earL = makeEar()
+        earL = SKSpriteNode(texture: makeEarTexture())
         earL.position = CGPoint(x: -Layout.earPosition.x, y: Layout.earPosition.y)
         earL.zRotation = Layout.earRestRotation
-        earR = makeEar()
-        earR.xScale = -earR.xScale
+        earR = SKSpriteNode(texture: makeEarTexture())
+        earR.xScale = -1
         earR.position = Layout.earPosition
         earR.zRotation = -Layout.earRestRotation
         for ear in [earL, earR] {
+            ear.setScale(abs(ear.xScale) * 1)   // keep sign, texture is pre-scaled below
             ear.zPosition = -0.1
             head.addChild(ear)
         }
+        earL.setScale(Self.px)
+        earR.xScale = -Self.px
+        earR.yScale = Self.px
+        earL.anchorPoint = CGPoint(x: 0.5, y: 0.12)
+        earR.anchorPoint = CGPoint(x: 0.5, y: 0.12)
 
         buildEyes()
     }
 
-    private func makeEar() -> SKSpriteNode {
-        let c = PixelCanvas(width: 11, height: 9)
-        // Chunky triangle: (lo, hi) span per row, apex at top.
-        let spans: [(Int, Int)] = [(5, 5), (4, 6), (4, 6), (3, 7), (3, 7), (2, 8), (2, 8), (1, 9), (1, 9)]
-        for (y, span) in spans.enumerated() {
-            for x in span.0...span.1 {
-                let isEdge = (x == span.0 || x == span.1 || y == 0)
-                c.set(x, y, isEdge ? Palette.ink : Palette.fur)
-            }
-        }
-        // Pink inner ear — a fuller triangle.
-        c.set(5, 4, Palette.pink)
-        c.fillRect(4, 5, 3, 1, Palette.pink)
-        c.fillRect(4, 6, 3, 1, Palette.pink)
-        c.fillRect(3, 7, 5, 1, Palette.pink)
-
-        let sprite = c.sprite(scale: Self.px)
-        sprite.anchorPoint = CGPoint(x: 0.5, y: 0.1)
-        return sprite
-    }
-
     private func buildEyes() {
-        eyeTextures[.open] = makeEyeTexture(mode: .open)
-        eyeTextures[.half] = makeEyeTexture(mode: .half)
-        eyeTextures[.closed] = makeEyeTexture(mode: .closed)
-        eyeTextures[.dizzy] = makeEyeTexture(mode: .dizzy)
+        rebuildLidTextures()
+        for side: CGFloat in [-1, 1] {
+            let unit = SKNode()
+            unit.position = CGPoint(x: side * Layout.eyePosition.x, y: Layout.eyePosition.y)
+            unit.zPosition = 0.2
+            head.addChild(unit)
 
-        eyes = SKSpriteNode(texture: eyeTextures[.open])
-        eyes.setScale(Self.px)
-        eyes.position = CGPoint(x: 0, y: 6)
-        eyes.zPosition = 0.2
-        head.addChild(eyes)
+            let iris = SKSpriteNode(texture: makeIrisTexture())
+            iris.setScale(Self.px)
+            unit.addChild(iris)
+            irises.append(iris)
+
+            let pupil = SKSpriteNode(texture: makePupilTexture())
+            pupil.setScale(Self.px)
+            pupil.zPosition = 0.05
+            unit.addChild(pupil)
+            pupils.append(pupil)
+
+            let sparkle = SKSpriteNode(texture: makeSparkleTexture())
+            sparkle.setScale(Self.px)
+            sparkle.zPosition = 0.1
+            sparkle.position = CGPoint(x: 4, y: 6)
+            unit.addChild(sparkle)
+
+            let lid = SKSpriteNode(texture: lidTextures[.open])
+            lid.setScale(Self.px)
+            lid.zPosition = 0.15
+            unit.addChild(lid)
+            lids.append(lid)
+        }
     }
 
-    private func makeEyeTexture(mode: EyeMode) -> SKTexture {
-        let c = PixelCanvas(width: 26, height: 9)
-        for x0 in [3, 17] {
-            switch mode {
-            case .open, .half:
-                // Big amber eye with pupil + white sparkle.
-                c.fillEllipse(cx: CGFloat(x0) + 3, cy: 4.5, rx: 3.4, ry: 3.9, Palette.ink)
-                c.fillEllipse(cx: CGFloat(x0) + 3, cy: 4.5, rx: 2.9, ry: 3.4, Palette.amber)
-                c.fillRect(x0 + 2, 4, 2, 3, Palette.ink)
-                c.set(x0 + 4, 2, .white)
-                if mode == .half {
-                    // Lid covers the top — lost in the music.
-                    for y in 0...2 {
-                        for x in (x0 - 1)...(x0 + 7) { c.clear(x, y) }
-                    }
-                    c.fillRect(x0, 3, 6, 1, Palette.furShade)
-                }
-            case .closed:
-                // Content "‿" arc.
-                c.set(x0, 4, Palette.lightGray)
-                c.set(x0 + 1, 5, Palette.lightGray)
-                c.set(x0 + 2, 5, Palette.lightGray)
-                c.set(x0 + 3, 5, Palette.lightGray)
-                c.set(x0 + 4, 5, Palette.lightGray)
-                c.set(x0 + 5, 4, Palette.lightGray)
-            case .dizzy:
-                // × eyes.
-                for (dx, dy) in [(0, 2), (4, 2), (1, 3), (3, 3), (2, 4), (1, 5), (3, 5), (0, 6), (4, 6)] {
-                    c.set(x0 + dx + 1, dy, Palette.amber)
-                }
-            }
-        }
-        return c.texture()
+    private func buildCables() {
+        // Bud cables run BEHIND the head: they drop from the earbuds, vanish
+        // behind the skull, and re-emerge below the cheeks toward the
+        // junction — no lines across the face.
+        budCables.strokeColor = palette.cable
+        budCables.fillColor = .clear
+        budCables.lineWidth = 3
+        budCables.lineCap = .square
+        budCables.zPosition = 0.9
+        addChild(budCables)
+
+        let junctionStart = rootPoint(headLocal: Layout.junctionOffset)
+        mainCable = CableNode(from: junctionStart, to: Layout.cableExit, slack: 1.26, pointCount: 9)
+        mainCable.strokeColor = palette.cable
+        mainCable.lineWidth = Self.px
+        mainCable.pixelSnap = Self.px
+        mainCable.zPosition = 0.5
+        addChild(mainCable)
+
+        let beadCanvas = PixelCanvas(width: 2, height: 2)
+        beadCanvas.fillRect(0, 0, 2, 2, palette.bud)
+        junctionBead = beadCanvas.sprite(scale: Self.px)
+        junctionBead.zPosition = 0.55
+        junctionBead.position = junctionStart
+        addChild(junctionBead)
     }
 
     private func buildTail() {
-        for bend in [CGFloat(-1), 0, 1] {
-            tailFrames.append(makeTailTexture(bend: bend, sleeping: false))
-        }
-        tailSleepFrame = makeTailTexture(bend: 0, sleeping: true)
-
+        rebuildTailTextures()
         tail = SKSpriteNode(texture: tailFrames[1])
         tail.setScale(Self.px)
-        tail.anchorPoint = CGPoint(x: 0.1, y: 0.05)
-        tail.position = CGPoint(x: 36, y: -90)
+        tail.anchorPoint = CGPoint(x: 0.15, y: 0.1)
+        tail.position = CGPoint(x: 28, y: -98)
         tail.zPosition = -0.5
         addChild(tail)
     }
 
+    private func buildZzz() {
+        zzz.position = CGPoint(x: 50, y: 82)
+        zzz.zPosition = 2
+        zzz.alpha = 0
+        let texture = makeZzzTexture()
+        for (offset, scale) in [(CGPoint(x: 0, y: 0), CGFloat(3.2)), (CGPoint(x: 13, y: 13), CGFloat(2.2))] {
+            let z = SKSpriteNode(texture: texture)
+            z.setScale(scale)
+            z.position = offset
+            zzz.addChild(z)
+            zzzSprites.append(z)
+        }
+        addChild(zzz)
+    }
+
+    // MARK: - Texture builders (palette-driven)
+
+    private func makeHeadTexture() -> SKTexture {
+        let c = PixelCanvas(width: 36, height: 23)
+        let cx: CGFloat = 18
+
+        // Skull: main ellipse + soft cheek lobes + a chin ellipse so the
+        // bottom stays round (no V-chin).
+        c.fillEllipse(cx: cx, cy: 10.5, rx: 14.5, ry: 10.2, palette.ink)
+        c.fillEllipse(cx: cx - 9, cy: 14, rx: 5.6, ry: 4.6, palette.ink)
+        c.fillEllipse(cx: cx + 9, cy: 14, rx: 5.6, ry: 4.6, palette.ink)
+        c.fillEllipse(cx: cx, cy: 16.5, rx: 9, ry: 5.4, palette.ink)
+        c.fillEllipse(cx: cx, cy: 10.5, rx: 13.5, ry: 9.2, palette.fur)
+        c.fillEllipse(cx: cx - 9, cy: 14, rx: 4.7, ry: 3.7, palette.fur)
+        c.fillEllipse(cx: cx + 9, cy: 14, rx: 4.7, ry: 3.7, palette.fur)
+        c.fillEllipse(cx: cx, cy: 16.5, rx: 8, ry: 4.4, palette.fur)
+
+        // 1px crown highlight, upper-left.
+        for (x, y) in [(11, 3), (12, 2), (13, 2), (14, 2), (15, 1), (16, 1), (17, 1)] {
+            c.set(x, y, palette.furHighlight)
+        }
+
+        // Triangular nose, pointing down.
+        c.fillRect(17, 13, 3, 1, palette.nose)
+        c.set(18, 14, palette.nose)
+
+        // Small tight "w" mouth right under the nose.
+        c.set(17, 16, palette.detail)
+        c.set(18, 17, palette.detail)
+        c.set(19, 16, palette.detail)
+
+        // Thin whiskers, 3 per side, hugging the cheeks.
+        for (x, y) in [(2, 12), (3, 12), (1, 14), (2, 14), (3, 16), (4, 16)] {
+            c.set(x, y, palette.detail)
+            c.set(35 - x, y, palette.detail)
+        }
+        return c.texture()
+    }
+
+    private func makeEarTexture() -> SKTexture {
+        let c = PixelCanvas(width: 13, height: 9)
+        // Wider, cattier triangle: apex top, broad base; ink edges, fur fill.
+        let spans: [(Int, Int)] = [(6, 6), (5, 7), (5, 7), (4, 8), (3, 9), (2, 10), (2, 10), (1, 11), (1, 11)]
+        for (y, span) in spans.enumerated() {
+            for x in span.0...span.1 {
+                let isEdge = (x == span.0 || x == span.1 || y == 0)
+                c.set(x, y, isEdge ? palette.ink : palette.fur)
+            }
+        }
+        // Solid pink inner triangle with a small white earbud dot nestled in
+        // it — reads as "bud in ear" without breaking the silhouette.
+        c.set(6, 3, palette.innerEar)
+        c.fillRect(5, 4, 3, 1, palette.innerEar)
+        c.fillRect(5, 5, 3, 1, palette.innerEar)
+        c.fillRect(4, 6, 5, 1, palette.innerEar)
+        c.fillRect(4, 7, 5, 1, palette.innerEar)
+        c.fillRect(5, 6, 2, 2, palette.bud)
+        c.set(6, 7, palette.detail)
+        return c.texture()
+    }
+
+    private func makeBodyTexture() -> SKTexture {
+        let c = PixelCanvas(width: 30, height: 18)
+        c.fillEllipse(cx: 15, cy: 9, rx: 14.5, ry: 8.9, palette.ink)
+        c.fillEllipse(cx: 15, cy: 9, rx: 13.5, ry: 7.9, palette.fur)
+        // Belly shading + left shoulder highlight.
+        c.fillEllipse(cx: 15, cy: 15, rx: 8.5, ry: 2.6, palette.furShade)
+        for (x, y) in [(5, 4), (6, 3), (7, 3)] {
+            c.set(x, y, palette.furHighlight)
+        }
+        // Chest patch.
+        c.fillEllipse(cx: 15, cy: 7.5, rx: 3.6, ry: 4.2, palette.chest)
+        return c.texture()
+    }
+
+    private func makePawTexture() -> SKTexture {
+        let c = PixelCanvas(width: 6, height: 4)
+        c.fillRect(0, 0, 6, 4, palette.paw)
+        c.fillRect(0, 0, 6, 1, palette.ink)      // seam against the belly
+        c.set(0, 1, palette.ink)
+        c.set(5, 1, palette.ink)
+        c.set(3, 1, palette.ink)                 // toe seam
+        c.set(3, 2, palette.ink)
+        return c.texture()
+    }
+
+    private func makeIrisTexture() -> SKTexture {
+        let c = PixelCanvas(width: 5, height: 6)
+        c.fillRect(0, 0, 5, 6, palette.iris)
+        // Rounded corners.
+        for (x, y) in [(0, 0), (4, 0), (0, 5), (4, 5)] {
+            c.clear(x, y)
+        }
+        return c.texture()
+    }
+
+    private func makePupilTexture() -> SKTexture {
+        let c = PixelCanvas(width: 2, height: 3)
+        c.fillRect(0, 0, 2, 3, palette.ink)
+        return c.texture()
+    }
+
+    private func makeSparkleTexture() -> SKTexture {
+        let c = PixelCanvas(width: 1, height: 1)
+        c.set(0, 0, .white)
+        return c.texture()
+    }
+
+    private func rebuildLidTextures() {
+        // Lid canvas covers the iris (5×6) plus a 1px halo.
+        func canvas() -> PixelCanvas { PixelCanvas(width: 7, height: 8) }
+
+        let open = canvas()
+        lidTextures[.open] = open.texture()
+
+        let half = canvas()
+        half.fillRect(0, 1, 7, 3, palette.fur)
+        half.fillRect(1, 4, 5, 1, palette.furShade)
+        lidTextures[.half] = half.texture()
+
+        let closed = canvas()
+        closed.fillRect(0, 0, 7, 8, palette.fur)
+        closed.fillRect(2, 4, 3, 1, palette.detail)
+        closed.set(1, 3, palette.detail)
+        closed.set(5, 3, palette.detail)
+        lidTextures[.closed] = closed.texture()
+
+        let happy = canvas()
+        happy.fillRect(0, 0, 7, 8, palette.fur)
+        happy.set(1, 4, palette.detail)
+        happy.fillRect(2, 3, 3, 1, palette.detail)
+        happy.set(5, 4, palette.detail)
+        lidTextures[.happy] = happy.texture()
+
+        let dizzy = canvas()
+        dizzy.fillRect(0, 0, 7, 8, palette.fur)
+        for (x, y) in [(1, 1), (5, 1), (2, 2), (4, 2), (3, 3), (2, 4), (4, 4), (1, 5), (5, 5)] {
+            dizzy.set(x, y, palette.iris)
+        }
+        lidTextures[.dizzy] = dizzy.texture()
+    }
+
+    private func rebuildTailTextures() {
+        tailFrames = [makeTailTexture(bend: -1, sleeping: false),
+                      makeTailTexture(bend: 0, sleeping: false),
+                      makeTailTexture(bend: 1, sleeping: false)]
+        tailSleepFrame = makeTailTexture(bend: 0, sleeping: true)
+    }
+
     private func makeTailTexture(bend: CGFloat, sleeping: Bool) -> SKTexture {
-        let c = PixelCanvas(width: 17, height: 19)
+        let c = PixelCanvas(width: 18, height: 17)
         var points: [(Int, Int)] = []
         let steps = 26
         for i in 0...steps {
@@ -305,71 +460,56 @@ final class PixelBlackCat: SKNode, Character {
             let x: CGFloat
             let y: CGFloat
             if sleeping {
-                // Low arc wrapped around the front.
+                // Tight curl hugging the body.
                 x = 1 + 13 * t
-                y = 17 - 4.5 * sin(.pi * t)
+                y = 15 - 4.5 * sin(.pi * t)
             } else {
-                x = 2 + 9 * t + bend * sin(.pi * t) * 3
-                y = 17 - 15 * t
+                // Curled up and around: rises then hooks inward.
+                let angle = -0.2 + t * 1.85
+                x = 2 + 11 * t - 2.5 * sin(angle * 2) * t
+                y = 15 - 13.5 * t + bend * sin(.pi * t) * 2
             }
             points.append((Int(x.rounded()), Int(y.rounded())))
         }
-        for (x, y) in points {                      // outline pass
-            c.fillRect(x - 1, y - 2, 4, 4, Palette.ink)
+        for (x, y) in points {
+            c.fillRect(x - 1, y - 2, 4, 4, palette.ink)
         }
-        for (i, (x, y)) in points.enumerated() {    // core pass, lighter tip
-            let color = i > Int(0.75 * CGFloat(steps)) ? Palette.lightGray : Palette.fur
+        for (i, (x, y)) in points.enumerated() {
+            let color = i > Int(0.75 * CGFloat(steps)) ? palette.detail : palette.fur
             c.fillRect(x, y - 1, 2, 2, color)
         }
         return c.texture()
     }
 
-    private func buildCables() {
-        budCables.strokeColor = Palette.cableDefault
-        budCables.fillColor = .clear
-        budCables.lineWidth = 3
-        budCables.lineCap = .square
-        budCables.zPosition = 1.42
-        addChild(budCables)
-
-        let junctionStart = rootPoint(headLocal: Layout.junctionOffset)
-        mainCable = CableNode(from: junctionStart, to: Layout.cableExit, slack: 1.26, pointCount: 9)
-        mainCable.strokeColor = Palette.cableDefault
-        mainCable.lineWidth = Self.px
-        mainCable.pixelSnap = Self.px
-        mainCable.zPosition = 0.5
-        addChild(mainCable)
-
-        let beadCanvas = PixelCanvas(width: 2, height: 2)
-        beadCanvas.fillRect(0, 0, 2, 2, Palette.budWhite)
-        junctionBead = beadCanvas.sprite(scale: Self.px)
-        junctionBead.zPosition = 0.55
-        junctionBead.position = junctionStart
-        addChild(junctionBead)
+    private func makeZzzTexture() -> SKTexture {
+        let c = PixelCanvas(width: 5, height: 5)
+        c.fillRect(0, 0, 5, 1, palette.detail)
+        c.set(3, 1, palette.detail)
+        c.set(2, 2, palette.detail)
+        c.set(1, 3, palette.detail)
+        c.fillRect(0, 4, 5, 1, palette.detail)
+        return c.texture()
     }
 
-    private func buildZzz() {
-        zzz.position = CGPoint(x: 48, y: 84)
-        zzz.zPosition = 2
-        zzz.alpha = 0
-        let zCanvas = PixelCanvas(width: 5, height: 5)
-        zCanvas.fillRect(0, 0, 5, 1, Palette.lightGray)
-        zCanvas.set(3, 1, Palette.lightGray)
-        zCanvas.set(2, 2, Palette.lightGray)
-        zCanvas.set(1, 3, Palette.lightGray)
-        zCanvas.fillRect(0, 4, 5, 1, Palette.lightGray)
-        let texture = zCanvas.texture()
-
-        for (offset, scale) in [(CGPoint(x: 0, y: 0), CGFloat(3.2)), (CGPoint(x: 13, y: 13), CGFloat(2.2))] {
-            let z = SKSpriteNode(texture: texture)
-            z.setScale(scale)
-            z.position = offset
-            zzz.addChild(z)
-        }
-        addChild(zzz)
+    /// Rebuilds every texture from the current palette (fur/eye recolors).
+    func applyPalette(_ newPalette: CatPalette) {
+        palette = newPalette
+        headSprite.texture = makeHeadTexture()
+        earL.texture = makeEarTexture()
+        earR.texture = makeEarTexture()
+        body.texture = makeBodyTexture()
+        pawL.texture = makePawTexture()
+        pawR.texture = makePawTexture()
+        for iris in irises { iris.texture = makeIrisTexture() }
+        for pupil in pupils { pupil.texture = makePupilTexture() }
+        rebuildLidTextures()
+        for lid in lids { lid.texture = lidTextures[currentLidMode] }
+        rebuildTailTextures()
+        let zzzTexture = makeZzzTexture()
+        for z in zzzSprites { z.texture = zzzTexture }
     }
 
-    // MARK: - State (same structure as EarphoneCat)
+    // MARK: - State machine
 
     func setState(_ newState: CharacterState, animated: Bool) {
         if case .vibing(let energy) = newState {
@@ -400,18 +540,17 @@ final class PixelBlackCat: SKNode, Character {
         head.removeAction(forKey: "bob")
         body.removeAction(forKey: "squash")
         body.removeAction(forKey: "breathe")
-        resetPaw()
+        resetPaws()
 
         nextBlink = .infinity
         nextTailFlick = .infinity
         nextPawLick = .infinity
+        nextGlance = .infinity
         happyUntil = 0
         dizzyUntil = 0
 
-        applyPose(headTo: Layout.headSleep,
-                  earExtra: Layout.earSleepExtra,
-                  animated: animated,
-                  duration: 0.9)
+        applyPose(headTo: Layout.headSleep, earExtra: Layout.earSleepExtra,
+                  animated: animated, duration: 0.9)
 
         let breathe = SKAction.repeatForever(.sequence([
             .scale(to: 1.03, duration: 1.9),
@@ -434,7 +573,7 @@ final class PixelBlackCat: SKNode, Character {
 
     private func applyAwakePose(animated: Bool) {
         body.removeAction(forKey: "breathe")
-        resetPaw()
+        resetPaws()
         happyUntil = 0
         dizzyUntil = 0
 
@@ -453,35 +592,39 @@ final class PixelBlackCat: SKNode, Character {
         } else {
             zzz.alpha = 0
         }
+        nextGlance = clock + .random(in: 2...6)
     }
 
     private func applyPose(headTo: CGPoint, earExtra: CGFloat, animated: Bool, duration: TimeInterval) {
-        let earLAngle = Layout.earRestRotation + earExtra
+        let earAngle = Layout.earRestRotation + earExtra
         if animated {
             let move = SKAction.move(to: headTo, duration: duration)
             move.timingMode = .easeInEaseOut
             head.run(move, withKey: "pose")
-            earL.run(.rotate(toAngle: earLAngle, duration: duration), withKey: "pose")
-            earR.run(.rotate(toAngle: -earLAngle, duration: duration), withKey: "pose")
+            earL.run(.rotate(toAngle: earAngle, duration: duration), withKey: "pose")
+            earR.run(.rotate(toAngle: -earAngle, duration: duration), withKey: "pose")
         } else {
             head.removeAllActions()
             earL.removeAllActions()
             earR.removeAllActions()
             head.position = headTo
-            earL.zRotation = earLAngle
-            earR.zRotation = -earLAngle
+            earL.zRotation = earAngle
+            earR.zRotation = -earAngle
         }
     }
 
-    private func resetPaw() {
+    private func resetPaws() {
+        pawL.removeAllActions()
         pawR.removeAllActions()
-        pawR.position = CGPoint(x: Layout.pawRest.x / Self.px, y: Layout.pawRest.y / Self.px)
+        pawL.position = Layout.pawRestL
+        pawR.position = Layout.pawRestR
     }
 
     private func scheduleIdleEvents() {
         nextBlink = clock + .random(in: 2.5...5)
         nextTailFlick = clock + .random(in: 3...8)
         nextPawLick = clock + .random(in: 12...28)
+        nextGlance = clock + .random(in: 2...6)
     }
 
     // MARK: - Events
@@ -491,8 +634,7 @@ final class PixelBlackCat: SKNode, Character {
         bobDirection *= -1
         let energy = energySmoothed
         let punch = CGFloat(0.7 + 0.3 * max(0, min(1, strength)))
-        // Pixel-aligned bob: amplitude in whole logical pixels.
-        let amplitude = (Self.px * (1 + (2.5 * energy * punch).rounded()))
+        let amplitude = Self.px * (1 + (2.5 * energy * punch).rounded())
         let shimmy = bobDirection * Self.px * (energy > 0.45 ? 1 : 0)
 
         head.removeAction(forKey: "bob")
@@ -562,7 +704,6 @@ final class PixelBlackCat: SKNode, Character {
         guard !isSleeping else { return }
         dizzyUntil = clock + 1.6
         removeAction(forKey: "purr")
-        // Pixel cats don't tilt — they judder.
         var judder: [SKAction] = []
         for i in 0..<5 {
             judder.append(.moveBy(x: (i % 2 == 0 ? Self.px : -Self.px), y: 0, duration: 0.08))
@@ -605,7 +746,7 @@ final class PixelBlackCat: SKNode, Character {
     }
 
     func setAccentColor(_ color: NSColor) {
-        let cableColor = mix(color, with: .white, amount: 0.4)
+        let cableColor = mixColor(color, with: .white, amount: 0.4)
         mainCable.strokeColor = cableColor
         budCables.strokeColor = cableColor
         glow.fillColor = color.withAlphaComponent(0.16)
@@ -634,7 +775,7 @@ final class PixelBlackCat: SKNode, Character {
 
         energySmoothed += (energyTarget - energySmoothed) * min(1, dt * 3)
         updateBandIfNeeded()
-        updateEyes()
+        updateEyes(dt: dt)
         updateTail(dt: dt)
         updateCable(dt: deltaTime)
         updateScheduledEvents()
@@ -654,7 +795,6 @@ final class PixelBlackCat: SKNode, Character {
 
         if band == .chill {
             if action(forKey: "sway") == nil {
-                // Slow horizontal drift, one pixel at a time.
                 let sway = SKAction.repeatForever(.sequence([
                     .moveBy(x: Self.px, y: 0, duration: 1.3),
                     .moveBy(x: -Self.px, y: 0, duration: 1.3)
@@ -667,9 +807,13 @@ final class PixelBlackCat: SKNode, Character {
         }
     }
 
-    private func updateEyes() {
-        let mode: EyeMode
-        if isSleeping || happyUntil > clock || blinkUntil > clock {
+    private func updateEyes(dt: CGFloat) {
+        let mode: LidMode
+        if isSleeping {
+            mode = .closed
+        } else if happyUntil > clock {
+            mode = .happy
+        } else if blinkUntil > clock {
             mode = .closed
         } else if dizzyUntil > clock {
             mode = .dizzy
@@ -678,9 +822,20 @@ final class PixelBlackCat: SKNode, Character {
         } else {
             mode = .open
         }
-        if mode != currentEyeMode {
-            currentEyeMode = mode
-            eyes.texture = eyeTextures[mode]
+        if mode != currentLidMode {
+            currentLidMode = mode
+            for lid in lids { lid.texture = lidTextures[mode] }
+            let pupilsVisible = (mode == .open || mode == .half)
+            for pupil in pupils { pupil.alpha = pupilsVisible ? 1 : 0 }
+        }
+
+        // Pupil target: idle glances (eye-follow arrives with InputMonitor).
+        let target = glanceUntil > clock ? glanceOffset : .zero
+        for pupil in pupils {
+            pupil.position = CGPoint(
+                x: pupil.position.x + (target.x - pupil.position.x) * min(1, dt * 10),
+                y: pupil.position.y + (target.y - pupil.position.y) * min(1, dt * 10)
+            )
         }
     }
 
@@ -710,8 +865,7 @@ final class PixelBlackCat: SKNode, Character {
             }
             return
         }
-        // Frame-swap animation: sine phase picks one of the three bends.
-        let wave = (sin(tailPhase) * amplitude + 1) / 2       // 0…1
+        let wave = (sin(tailPhase) * amplitude + 1) / 2
         let index = min(tailFrames.count - 1, max(0, Int(wave * 2.999)))
         if tail.texture !== tailFrames[index] {
             tail.texture = tailFrames[index]
@@ -732,18 +886,20 @@ final class PixelBlackCat: SKNode, Character {
         guard junctionDelta > 0.05 else { return }
         lastBudCableJunction = junction
 
+        // Cables drop from the earbuds (in the ears, on top) and hug the
+        // head's silhouette down to the junction under the chin.
         let snap = Self.px
-        let leftStart = rootPoint(headLocal: CGPoint(x: -Layout.budCableStart.x, y: Layout.budCableStart.y))
-        let rightStart = rootPoint(headLocal: Layout.budCableStart)
         let path = CGMutablePath()
-        for start in [leftStart, rightStart] {
-            let s = CGPoint(x: (start.x / snap).rounded() * snap, y: (start.y / snap).rounded() * snap)
-            let j = CGPoint(x: (junction.x / snap).rounded() * snap, y: (junction.y / snap).rounded() * snap)
-            let mid = CGPoint(x: ((s.x + j.x) / 2 / snap).rounded() * snap,
-                              y: ((s.y + j.y) / 2 / snap).rounded() * snap - snap * 2)
-            path.move(to: s)
-            path.addLine(to: mid)
-            path.addLine(to: j)
+        for side: CGFloat in [-1, 1] {
+            let start = rootPoint(headLocal: CGPoint(x: side * Layout.budCableStart.x, y: Layout.budCableStart.y))
+            let waypoint = rootPoint(headLocal: CGPoint(x: side * 40, y: -30))
+            let junctionPt = junction
+            let pts = [start, waypoint, junctionPt].map { point in
+                CGPoint(x: (point.x / snap).rounded() * snap, y: (point.y / snap).rounded() * snap)
+            }
+            path.move(to: pts[0])
+            path.addLine(to: pts[1])
+            path.addLine(to: pts[2])
         }
         budCables.path = path
     }
@@ -753,7 +909,13 @@ final class PixelBlackCat: SKNode, Character {
 
         if clock >= nextBlink {
             nextBlink = clock + .random(in: isVibing ? 3...8 : 2.5...5.5)
-            blinkUntil = clock + 0.12   // frame-swap blink, handled by updateEyes
+            blinkUntil = clock + 0.12
+        }
+
+        if clock >= nextGlance {
+            nextGlance = clock + .random(in: 3...9)
+            glanceUntil = clock + .random(in: 0.8...1.8)
+            glanceOffset = CGPoint(x: CGFloat.random(in: -4...4), y: CGFloat.random(in: -2...3))
         }
 
         guard case .idle = state else { return }
@@ -771,9 +933,8 @@ final class PixelBlackCat: SKNode, Character {
 
     private func runPawLick() {
         guard pawR.action(forKey: "lick") == nil else { return }
-        // Positions are in the body sprite's (pre-scale) pixel space.
-        let rest = CGPoint(x: Layout.pawRest.x / Self.px, y: Layout.pawRest.y / Self.px)
-        let raised = CGPoint(x: rest.x - 2, y: rest.y + 7)
+        let rest = Layout.pawRestR
+        let raised = CGPoint(x: rest.x - 1.5, y: rest.y + 7)
         var sequence: [SKAction] = [.move(to: raised, duration: 0.3)]
         for _ in 0..<3 {
             sequence.append(.moveBy(x: 0, y: 1.2, duration: 0.16))
@@ -801,7 +962,7 @@ final class PixelBlackCat: SKNode, Character {
         CGPoint(x: head.position.x + point.x, y: head.position.y + point.y)
     }
 
-    private func mix(_ a: NSColor, with b: NSColor, amount: CGFloat) -> NSColor {
+    private func mixColor(_ a: NSColor, with b: NSColor, amount: CGFloat) -> NSColor {
         guard let ca = a.usingColorSpace(.deviceRGB), let cb = b.usingColorSpace(.deviceRGB) else { return a }
         let t = max(0, min(1, amount))
         return NSColor(red: ca.redComponent + (cb.redComponent - ca.redComponent) * t,
