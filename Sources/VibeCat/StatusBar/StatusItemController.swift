@@ -15,6 +15,9 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     var onToggleVisibility: ((Bool) -> Void)?
     var onToggleAlwaysOnTop: ((Bool) -> Void)?
     var onResetPosition: (() -> Void)?
+    var onSelectCharacter: ((String) -> Void)?
+
+    private let characterMenu = NSMenu()
 
     init(preferences: Preferences) {
         self.preferences = preferences
@@ -37,6 +40,16 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         let resetItem = NSMenuItem(title: "Reset Position", action: #selector(resetPosition), keyEquivalent: "")
         resetItem.target = self
         menu.addItem(resetItem)
+
+        let characterItem = NSMenuItem(title: "Character", action: nil, keyEquivalent: "")
+        for entry in CharacterCatalog.all {
+            let item = NSMenuItem(title: entry.displayName, action: #selector(selectCharacter(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = entry.id
+            characterMenu.addItem(item)
+        }
+        characterItem.submenu = characterMenu
+        menu.addItem(characterItem)
         menu.addItem(.separator())
         launchAtLoginItem.target = self
         menu.addItem(launchAtLoginItem)
@@ -57,6 +70,16 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         visibilityItem.title = preferences.characterVisible ? "Hide Character" : "Show Character"
         alwaysOnTopItem.state = preferences.alwaysOnTop ? .on : .off
         launchAtLoginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        for item in characterMenu.items {
+            item.state = (item.representedObject as? String) == preferences.selectedCharacterID ? .on : .off
+        }
+    }
+
+    @objc private func selectCharacter(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String,
+              id != preferences.selectedCharacterID else { return }
+        preferences.selectedCharacterID = id
+        onSelectCharacter?(id)
     }
 
     // MARK: - Actions

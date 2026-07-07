@@ -146,6 +146,18 @@ final class OverlayWindowController {
         preferences?.savePosition(window.frame.origin, for: screen)
     }
 
+    // MARK: - Scene swapping
+
+    func present(scene: SKScene) {
+        skView.presentScene(scene)
+    }
+
+    /// Updates the character's interactive bounds (scene coordinates), e.g.
+    /// after switching characters.
+    func updateHitRect(_ hitRect: CGRect) {
+        sceneHitRect = hitRect.intersection(CGRect(origin: .zero, size: Self.windowSize))
+    }
+
     // MARK: - Interaction
 
     /// `hitRect` is the character's interactive bounds in scene coordinates.

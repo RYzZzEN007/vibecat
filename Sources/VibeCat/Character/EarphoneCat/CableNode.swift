@@ -15,6 +15,10 @@ final class CableNode: SKShapeNode {
     var startAnchor: CGPoint
     var endAnchor: CGPoint
 
+    /// When > 0, rendered points are quantized to this grid and joined with
+    /// straight segments — a chunky wire for pixel-art characters.
+    var pixelSnap: CGFloat = 0
+
     /// `slack` > 1 makes the wire longer than the straight-line distance so
     /// it drapes instead of pulling taut.
     init(from start: CGPoint, to end: CGPoint, slack: CGFloat = 1.28, pointCount: Int = 9) {
@@ -123,14 +127,25 @@ final class CableNode: SKShapeNode {
 
     private func rebuildPath() {
         let path = CGMutablePath()
-        path.move(to: points[0])
-        for i in 1..<(pointCount - 1) {
-            let mid = CGPoint(x: (points[i].x + points[i + 1].x) / 2,
-                              y: (points[i].y + points[i + 1].y) / 2)
-            path.addQuadCurve(to: mid, control: points[i])
-        }
-        if let last = points.last {
-            path.addLine(to: last)
+        if pixelSnap > 0 {
+            let snapped = points.map { point in
+                CGPoint(x: (point.x / pixelSnap).rounded() * pixelSnap,
+                        y: (point.y / pixelSnap).rounded() * pixelSnap)
+            }
+            path.move(to: snapped[0])
+            for point in snapped.dropFirst() {
+                path.addLine(to: point)
+            }
+        } else {
+            path.move(to: points[0])
+            for i in 1..<(pointCount - 1) {
+                let mid = CGPoint(x: (points[i].x + points[i + 1].x) / 2,
+                                  y: (points[i].y + points[i + 1].y) / 2)
+                path.addQuadCurve(to: mid, control: points[i])
+            }
+            if let last = points.last {
+                path.addLine(to: last)
+            }
         }
         self.path = path
     }

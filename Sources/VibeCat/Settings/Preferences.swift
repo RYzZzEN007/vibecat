@@ -9,6 +9,12 @@ final class Preferences {
         static let positions = "windowPositions"
         static let visible = "characterVisible"
         static let alwaysOnTop = "alwaysOnTop"
+        static let selectedCharacter = "selectedCharacter"
+    }
+
+    var selectedCharacterID: String {
+        get { defaults.string(forKey: Key.selectedCharacter) ?? CharacterCatalog.defaultID }
+        set { defaults.set(newValue, forKey: Key.selectedCharacter) }
     }
 
     var characterVisible: Bool {

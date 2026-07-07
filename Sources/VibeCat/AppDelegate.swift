@@ -9,9 +9,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let themer = ArtworkThemer()
     private let preferences = Preferences()
     private var systemObservers: [Any] = []
+    private var currentAccent: NSColor?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let engine = CharacterEngine(character: EarphoneCat(),
+        let engine = CharacterEngine(character: CharacterCatalog.make(id: preferences.selectedCharacterID),
                                      sceneSize: OverlayWindowController.windowSize)
         let overlay = OverlayWindowController(scene: engine.scene)
         engine.renderControl = overlay
@@ -22,10 +23,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let statusBar = StatusItemController(preferences: preferences)
         self.statusBar = statusBar
 
-        wireAudio(engine: engine)
-        wirePlayback(engine: engine, statusBar: statusBar)
-        wireInteraction(engine: engine, overlay: overlay)
+        wireAudio()
+        wirePlayback()
+        wireInteraction(overlay: overlay)
         wireMenu(statusBar: statusBar, overlay: overlay)
+        overlay.enableInteraction(hitRect: engine.characterHitRect)
 
         overlay.setAlwaysOnTop(preferences.alwaysOnTop)
         overlay.show()
@@ -39,43 +41,68 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         engine.apply(playback: playback.state)
         audio.setActive(playback.state == .playing)
         statusBar.update(nowPlaying: nowPlayingText(state: playback.state, track: playback.track))
+        if let track = playback.track {
+            themer.accentColor(for: track) { [weak self] color in
+                self?.currentAccent = color
+                self?.engine?.setAccentColor(color)
+            }
+        }
 
         Log.info("VibeCat running — use the menu bar cat to quit")
     }
 
+    // MARK: - Character switching
+
+    /// Rebuilds the engine + scene for the given character. All event wiring
+    /// references `self?.engine`, so nothing else needs to be re-hooked.
+    private func activateCharacter(id: String) {
+        guard let overlay else { return }
+        let engine = CharacterEngine(character: CharacterCatalog.make(id: id),
+                                     sceneSize: OverlayWindowController.windowSize)
+        engine.renderControl = overlay
+        self.engine = engine
+        overlay.present(scene: engine.scene)
+        overlay.updateHitRect(engine.characterHitRect)
+        engine.apply(playback: playback.state)
+        if let accent = currentAccent {
+            engine.setAccentColor(accent)
+        }
+        Log.info("Character switched to \(id)")
+    }
+
     // MARK: - Wiring
 
-    private func wireAudio(engine: CharacterEngine) {
-        audio.onBeat = { [weak engine] strength in
-            engine?.beat(strength: strength)
+    private func wireAudio() {
+        audio.onBeat = { [weak self] strength in
+            self?.engine?.beat(strength: strength)
         }
-        audio.onEnergy = { [weak engine] energy in
-            engine?.setEnergy(energy)
+        audio.onEnergy = { [weak self] energy in
+            self?.engine?.setEnergy(energy)
         }
     }
 
-    private func wirePlayback(engine: CharacterEngine, statusBar: StatusItemController) {
-        playback.onChange = { [weak engine, weak self] state, track in
-            engine?.apply(playback: state)
+    private func wirePlayback() {
+        playback.onChange = { [weak self] state, track in
+            self?.engine?.apply(playback: state)
             self?.audio.setActive(state == .playing)
             self?.statusBar?.update(nowPlaying: self?.nowPlayingText(state: state, track: track))
         }
-        playback.onTrackChange = { [weak engine, weak self] track in
-            engine?.trackChanged()
+        playback.onTrackChange = { [weak self] track in
+            self?.engine?.trackChanged()
             self?.themer.accentColor(for: track) { color in
-                engine?.setAccentColor(color)
+                self?.currentAccent = color
+                self?.engine?.setAccentColor(color)
             }
         }
     }
 
-    private func wireInteraction(engine: CharacterEngine, overlay: OverlayWindowController) {
-        overlay.petHandler = { [weak engine] gesture in
-            engine?.pet(gesture)
+    private func wireInteraction(overlay: OverlayWindowController) {
+        overlay.petHandler = { [weak self] gesture in
+            self?.engine?.pet(gesture)
         }
-        overlay.dragEndedHandler = { [weak engine] in
-            engine?.droppedAfterDrag()
+        overlay.dragEndedHandler = { [weak self] in
+            self?.engine?.droppedAfterDrag()
         }
-        overlay.enableInteraction(hitRect: engine.characterHitRect)
     }
 
     private func wireMenu(statusBar: StatusItemController, overlay: OverlayWindowController) {
@@ -88,6 +115,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusBar.onResetPosition = { [weak overlay, weak self] in
             self?.preferences.clearPositions()
             overlay?.positionBottomRight()
+        }
+        statusBar.onSelectCharacter = { [weak self] id in
+            self?.activateCharacter(id: id)
         }
     }
 
