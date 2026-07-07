@@ -4,13 +4,13 @@ import SpriteKit
 /// Borderless, transparent, always-on-top window that hosts the character's
 /// SpriteKit scene. Sits in the bottom-right corner of the main screen.
 final class OverlayWindowController {
-    private static let windowSize = CGSize(width: 220, height: 220)
+    static let windowSize = CGSize(width: 220, height: 220)
     private static let screenMargin: CGFloat = 24
 
-    private let window: NSWindow
+    let window: NSWindow
     private let skView: SKView
 
-    init() {
+    init(scene: SKScene) {
         let size = Self.windowSize
         window = NSWindow(
             contentRect: CGRect(origin: .zero, size: size),
@@ -24,15 +24,16 @@ final class OverlayWindowController {
         window.level = .floating
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         window.isReleasedWhenClosed = false
-        // Phase 1: fully click-through. Later phases restrict this to the
-        // character's bounds so it can be petted/dragged.
+        // Click-through everywhere for now; Phase 4 narrows this to the
+        // character's bounds for petting/dragging.
         window.ignoresMouseEvents = true
 
         skView = SKView(frame: CGRect(origin: .zero, size: size))
         skView.allowsTransparency = true
+        skView.preferredFramesPerSecond = 30
+        skView.ignoresSiblingOrder = false
         window.contentView = skView
-
-        skView.presentScene(Self.makePlaceholderScene(size: size))
+        skView.presentScene(scene)
     }
 
     func show() {
@@ -48,26 +49,14 @@ final class OverlayWindowController {
             y: visible.minY + Self.screenMargin
         ))
     }
+}
 
-    /// Phase 1 placeholder: a gently pulsing circle proving the transparent
-    /// overlay + SpriteKit rendering pipeline works.
-    private static func makePlaceholderScene(size: CGSize) -> SKScene {
-        let scene = SKScene(size: size)
-        scene.backgroundColor = .clear
+extension OverlayWindowController: RenderControlling {
+    func setPreferredFPS(_ fps: Int) {
+        skView.preferredFramesPerSecond = fps
+    }
 
-        let circle = SKShapeNode(circleOfRadius: 60)
-        circle.fillColor = NSColor.systemOrange.withAlphaComponent(0.9)
-        circle.strokeColor = .clear
-        circle.position = CGPoint(x: size.width / 2, y: size.height / 2)
-        scene.addChild(circle)
-
-        let pulse = SKAction.repeatForever(.sequence([
-            .scale(to: 1.06, duration: 1.2),
-            .scale(to: 1.0, duration: 1.2)
-        ]))
-        pulse.timingMode = .easeInEaseOut
-        circle.run(pulse)
-
-        return scene
+    func setRenderingPaused(_ paused: Bool) {
+        skView.isPaused = paused
     }
 }

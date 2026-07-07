@@ -18,7 +18,7 @@ final class SpotifyClient {
     }
 
     /// Unit separator — safe to split on since it can't appear in track metadata.
-    private static let separator = Character(UnicodeScalar(31))
+    private static let separator = Swift.Character(UnicodeScalar(31))
 
     /// Snapshot of Spotify's current player state and track via AppleScript.
     /// Triggers the macOS Automation permission prompt on first use.

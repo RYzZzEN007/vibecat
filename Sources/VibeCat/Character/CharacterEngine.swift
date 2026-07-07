@@ -1,0 +1,110 @@
+import SpriteKit
+
+/// Lets the engine throttle rendering without knowing about windows.
+protocol RenderControlling: AnyObject {
+    func setPreferredFPS(_ fps: Int)
+    func setRenderingPaused(_ paused: Bool)
+}
+
+/// Owns the SpriteKit scene and translates playback/audio/user events into
+/// character behaviour. Knows nothing about the concrete character.
+final class CharacterEngine: NSObject, SKSceneDelegate {
+    let scene: SKScene
+    let character: Character
+
+    weak var renderControl: RenderControlling? {
+        didSet { pushPreferredFPS() }
+    }
+
+    private(set) var state: CharacterState = .idle
+    private var energy: Float = 0
+    private var lastUpdateTime: TimeInterval?
+    private var recentTrackChanges: [TimeInterval] = []
+
+    init(character: Character, sceneSize: CGSize) {
+        self.character = character
+        scene = SKScene(size: sceneSize)
+        scene.backgroundColor = .clear
+        character.node.position = CGPoint(x: sceneSize.width / 2, y: sceneSize.height / 2 - 6)
+        scene.addChild(character.node)
+        super.init()
+        scene.delegate = self
+    }
+
+    // MARK: - Inputs
+
+    func apply(playback: PlaybackState) {
+        switch playback {
+        case .closed, .stopped:
+            setState(.sleeping)
+        case .paused:
+            setState(.idle)
+        case .playing:
+            setState(.vibing(energy: energy))
+        }
+    }
+
+    func beat(strength: Float) {
+        guard case .vibing = state else { return }
+        character.onBeat(strength: strength)
+    }
+
+    func setEnergy(_ value: Float) {
+        energy = value
+        if case .vibing = state {
+            setState(.vibing(energy: value))
+        }
+    }
+
+    func trackChanged() {
+        let now = Date.timeIntervalSinceReferenceDate
+        recentTrackChanges = recentTrackChanges.filter { now - $0 < 10 }
+        recentTrackChanges.append(now)
+        if recentTrackChanges.count >= 3 {
+            recentTrackChanges.removeAll()
+            character.onSkipSpam()
+        } else {
+            character.onTrackChange()
+        }
+    }
+
+    func pet(_ gesture: PetGesture) {
+        character.onPet(gesture)
+    }
+
+    func droppedAfterDrag() {
+        character.onDropped()
+    }
+
+    func setAccentColor(_ color: NSColor) {
+        character.setAccentColor(color)
+    }
+
+    // MARK: - State
+
+    private func setState(_ newState: CharacterState, animated: Bool = true) {
+        let fpsBefore = character.preferredFPS
+        state = newState
+        character.setState(newState, animated: animated)
+        if character.preferredFPS != fpsBefore {
+            pushPreferredFPS()
+        }
+    }
+
+    private func pushPreferredFPS() {
+        renderControl?.setPreferredFPS(character.preferredFPS)
+    }
+
+    // MARK: - SKSceneDelegate
+
+    func update(_ currentTime: TimeInterval, for scene: SKScene) {
+        let delta: TimeInterval
+        if let last = lastUpdateTime {
+            delta = min(max(currentTime - last, 0), 0.1)
+        } else {
+            delta = 1.0 / 60.0
+        }
+        lastUpdateTime = currentTime
+        character.update(deltaTime: delta, currentTime: currentTime)
+    }
+}
