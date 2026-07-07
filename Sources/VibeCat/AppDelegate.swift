@@ -5,6 +5,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var engine: CharacterEngine?
     private let playback = PlaybackMonitor()
     private let audio = AudioAnalyzer()
+    private let themer = ArtworkThemer()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let engine = CharacterEngine(character: EarphoneCat(),
@@ -26,9 +27,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             engine?.apply(playback: state)
             self?.audio.setActive(state == .playing)
         }
-        playback.onTrackChange = { [weak engine] _ in
+        playback.onTrackChange = { [weak engine, weak self] track in
             engine?.trackChanged()
+            self?.themer.accentColor(for: track) { color in
+                engine?.setAccentColor(color)
+            }
         }
+
+        overlay.petHandler = { [weak engine] gesture in
+            engine?.pet(gesture)
+        }
+        overlay.dragEndedHandler = { [weak engine] in
+            engine?.droppedAfterDrag()
+        }
+        overlay.enableInteraction(hitRect: engine.characterHitRect)
+
         playback.start()
         engine.apply(playback: playback.state)
         audio.setActive(playback.state == .playing)

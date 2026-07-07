@@ -31,6 +31,12 @@ final class CharacterEngine: NSObject, SKSceneDelegate {
         scene.delegate = self
     }
 
+    /// Character's interactive bounds in scene coordinates.
+    var characterHitRect: CGRect {
+        character.hitBounds.offsetBy(dx: character.node.position.x,
+                                     dy: character.node.position.y)
+    }
+
     // MARK: - Inputs
 
     func apply(playback: PlaybackState) {
