@@ -95,6 +95,12 @@ final class PlaybackMonitor {
 
     // MARK: - State handling
 
+    /// Re-queries Spotify's actual state. Used after display wake, where
+    /// notifications may have been missed.
+    func refresh() {
+        refreshFromSpotify(reason: "manual refresh")
+    }
+
     /// Queries Spotify directly (AppleScript). Used at startup and when
     /// Spotify launches, where no notification is available.
     private func refreshFromSpotify(reason: String) {

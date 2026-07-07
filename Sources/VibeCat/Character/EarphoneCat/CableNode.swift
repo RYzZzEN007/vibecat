@@ -44,12 +44,28 @@ final class CableNode: SKShapeNode {
         fatalError("CableNode does not support NSCoding")
     }
 
+    // Auto-sleep: once the rope has settled and the anchors stop moving,
+    // integration is skipped so an idle/sleeping character costs nothing here.
+    private var quietFrames = 0
+    private var lastStartAnchor = CGPoint.zero
+    private var lastEndAnchor = CGPoint.zero
+
     /// Horizontal kick (e.g. from a head bob) that decays over a few frames.
     func addImpulse(_ dx: CGFloat) {
         impulseX += dx
+        quietFrames = 0
     }
 
     func step(deltaTime: TimeInterval) {
+        let anchorMovement = hypot(startAnchor.x - lastStartAnchor.x, startAnchor.y - lastStartAnchor.y)
+            + hypot(endAnchor.x - lastEndAnchor.x, endAnchor.y - lastEndAnchor.y)
+        lastStartAnchor = startAnchor
+        lastEndAnchor = endAnchor
+        if anchorMovement > 0.15 || abs(impulseX) > 0.01 {
+            quietFrames = 0
+        }
+        guard quietFrames < 45 else { return }
+
         let dt = CGFloat(min(deltaTime, 1.0 / 30.0))
         let gravity: CGFloat = -560
         let damping: CGFloat = 0.985
@@ -72,6 +88,13 @@ final class CableNode: SKShapeNode {
         for _ in 0..<3 {
             relaxConstraints()
         }
+
+        var totalMotion: CGFloat = 0
+        for i in 1..<(pointCount - 1) {
+            totalMotion += abs(points[i].x - previous[i].x) + abs(points[i].y - previous[i].y)
+        }
+        quietFrames = totalMotion < 0.35 ? quietFrames + 1 : 0
+
         rebuildPath()
     }
 

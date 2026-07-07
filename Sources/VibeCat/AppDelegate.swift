@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let audio = AudioAnalyzer()
     private let themer = ArtworkThemer()
     private let preferences = Preferences()
+    private var systemObservers: [Any] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let engine = CharacterEngine(character: EarphoneCat(),
@@ -28,9 +29,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         overlay.setAlwaysOnTop(preferences.alwaysOnTop)
         overlay.show()
+        overlay.startOcclusionTracking()
         if !preferences.characterVisible {
             overlay.setVisible(false)
         }
+        observeSystemChanges(overlay: overlay)
 
         playback.start()
         engine.apply(playback: playback.state)
@@ -86,6 +89,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.preferences.clearPositions()
             overlay?.positionBottomRight()
         }
+    }
+
+    /// Display wake and screen-layout changes can invalidate both the
+    /// window position and any playback state we missed while asleep.
+    private func observeSystemChanges(overlay: OverlayWindowController) {
+        let wake = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main
+        ) { [weak self, weak overlay] _ in
+            self?.playback.refresh()
+            overlay?.clampToScreen()
+        }
+        let screens = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+        ) { [weak overlay] _ in
+            overlay?.clampToScreen()
+        }
+        systemObservers = [wake, screens]
     }
 
     private func nowPlayingText(state: PlaybackState, track: TrackInfo?) -> String? {

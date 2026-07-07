@@ -88,12 +88,32 @@ final class CharacterEngine: NSObject, SKSceneDelegate {
 
     // MARK: - State
 
+    private var sleepPauseTimer: Timer?
+
     private func setState(_ newState: CharacterState, animated: Bool = true) {
         let fpsBefore = character.preferredFPS
+        let wasSleeping = { if case .sleeping = self.state { return true }; return false }()
         state = newState
         character.setState(newState, animated: animated)
         if character.preferredFPS != fpsBefore {
             pushPreferredFPS()
+        }
+
+        // Hard constraint: the scene pauses entirely while sleeping. Give the
+        // fall-asleep transition time to play, then stop rendering outright.
+        let isSleeping = { if case .sleeping = newState { return true }; return false }()
+        if isSleeping, !wasSleeping {
+            sleepPauseTimer?.invalidate()
+            sleepPauseTimer = Timer.scheduledTimer(withTimeInterval: 12, repeats: false) { [weak self] _ in
+                guard let self, case .sleeping = self.state else { return }
+                self.renderControl?.setRenderingPaused(true)
+            }
+        } else if !isSleeping {
+            sleepPauseTimer?.invalidate()
+            sleepPauseTimer = nil
+            if wasSleeping {
+                renderControl?.setRenderingPaused(false)
+            }
         }
     }
 

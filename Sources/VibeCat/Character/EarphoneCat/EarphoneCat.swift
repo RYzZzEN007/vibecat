@@ -86,8 +86,8 @@ final class EarphoneCat: SKNode, Character {
 
     var preferredFPS: Int {
         switch state {
-        case .sleeping: return 10
-        case .idle: return 30
+        case .sleeping: return 8
+        case .idle: return 12
         case .vibing: return 60
         }
     }
@@ -809,12 +809,20 @@ final class EarphoneCat: SKNode, Character {
         }
     }
 
+    private var lastBudCableJunction = CGPoint(x: CGFloat.infinity, y: CGFloat.infinity)
+
     private func updateCable(dt: TimeInterval) {
         let junction = rootPoint(headLocal: Layout.junctionOffset)
         mainCable.startAnchor = junction
         mainCable.endAnchor = Layout.cableExit
         mainCable.step(deltaTime: dt)
         junctionBead.position = junction
+
+        // Bud cables only depend on the head transform — skip the (relatively
+        // expensive) path re-tessellation when the head hasn't moved.
+        let junctionDelta = hypot(junction.x - lastBudCableJunction.x, junction.y - lastBudCableJunction.y)
+        guard junctionDelta > 0.05 else { return }
+        lastBudCableJunction = junction
 
         let leftStart = rootPoint(headLocal: CGPoint(x: -Layout.budCableStart.x, y: Layout.budCableStart.y))
         let rightStart = rootPoint(headLocal: Layout.budCableStart)

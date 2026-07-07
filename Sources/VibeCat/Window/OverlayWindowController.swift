@@ -51,6 +51,9 @@ final class OverlayWindowController {
 
     deinit {
         eventMonitors.forEach(NSEvent.removeMonitor)
+        if let occlusionObserver {
+            NotificationCenter.default.removeObserver(occlusionObserver)
+        }
     }
 
     /// Restores the saved per-display position when one exists, otherwise
@@ -66,14 +69,36 @@ final class OverlayWindowController {
         window.orderFrontRegardless()
     }
 
+    private var hiddenByUser = false
+    private var occluded = false
+    private var occlusionObserver: Any?
+
     func setVisible(_ visible: Bool) {
+        hiddenByUser = !visible
         if visible {
             window.orderFrontRegardless()
-            skView.isPaused = false
         } else {
             window.orderOut(nil)
-            skView.isPaused = true
         }
+        updatePauseState()
+    }
+
+    /// Stop rendering entirely while nothing of the window is visible
+    /// (hidden by the user, covered, or on a sleeping display).
+    func startOcclusionTracking() {
+        occlusionObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didChangeOcclusionStateNotification,
+            object: window,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self else { return }
+            self.occluded = !self.window.occlusionState.contains(.visible)
+            self.updatePauseState()
+        }
+    }
+
+    private func updatePauseState() {
+        skView.isPaused = hiddenByUser || occluded
     }
 
     func setAlwaysOnTop(_ onTop: Bool) {
@@ -204,6 +229,10 @@ extension OverlayWindowController: RenderControlling {
     }
 
     func setRenderingPaused(_ paused: Bool) {
-        skView.isPaused = paused
+        if paused {
+            skView.isPaused = true
+        } else {
+            updatePauseState()
+        }
     }
 }
