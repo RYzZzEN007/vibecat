@@ -12,7 +12,6 @@ final class SpriteBlackCat: SKNode, Character {
 
     // MARK: - Nodes
 
-    private let glow = SKShapeNode(circleOfRadius: 70)
     private let catSprite: SKSpriteNode
     private let headphones = SKNode()
     private var cupLeft = SKSpriteNode()
@@ -96,14 +95,6 @@ final class SpriteBlackCat: SKNode, Character {
         catSprite = SKSpriteNode(texture: library.frames(.tailWagSitFront).first)
         catSprite.setScale(Self.displayScale)
         super.init()
-
-        glow.fillColor = accent.withAlphaComponent(0.15)
-        glow.strokeColor = .clear
-        glow.position = CGPoint(x: 0, y: -10)
-        glow.zPosition = -2
-        glow.blendMode = .add
-        glow.alpha = 0
-        addChild(glow)
 
         catSprite.zPosition = 0
         addChild(catSprite)
@@ -481,10 +472,6 @@ final class SpriteBlackCat: SKNode, Character {
         accent = color
         cupLeft.color = color
         cupRight.color = color
-        glow.fillColor = color.withAlphaComponent(0.16)
-        if glow.alpha == 0 {
-            glow.run(.fadeAlpha(to: 1, duration: 0.8))
-        }
     }
 
     // MARK: - Per-frame update

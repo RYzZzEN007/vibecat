@@ -76,7 +76,6 @@ final class PixelBlackCat: SKNode, Character {
 
     // MARK: - Nodes
 
-    private let glow = SKShapeNode(circleOfRadius: 78)
     private var body = SKSpriteNode()
     private var pawL = SKSpriteNode()
     private var pawR = SKSpriteNode()
@@ -153,7 +152,6 @@ final class PixelBlackCat: SKNode, Character {
 
     override init() {
         super.init()
-        buildGlow()
         buildTail()
         buildBody()
         buildHead()
@@ -168,16 +166,6 @@ final class PixelBlackCat: SKNode, Character {
     }
 
     // MARK: - Construction
-
-    private func buildGlow() {
-        glow.fillColor = palette.cable.withAlphaComponent(0.15)
-        glow.strokeColor = .clear
-        glow.position = CGPoint(x: 0, y: -14)
-        glow.zPosition = -2
-        glow.blendMode = .add
-        glow.alpha = 0
-        addChild(glow)
-    }
 
     private func buildBody() {
         body = SKSpriteNode(texture: makeBodyTexture())
@@ -759,10 +747,6 @@ final class PixelBlackCat: SKNode, Character {
         let cableColor = mixColor(color, with: .white, amount: 0.4)
         mainCable.strokeColor = cableColor
         budCables.strokeColor = cableColor
-        glow.fillColor = color.withAlphaComponent(0.16)
-        if glow.alpha == 0 {
-            glow.run(.fadeAlpha(to: 1, duration: 0.8))
-        }
     }
 
     private func earTwitch(_ ear: SKSpriteNode) {

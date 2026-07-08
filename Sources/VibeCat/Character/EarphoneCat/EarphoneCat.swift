@@ -33,7 +33,6 @@ final class EarphoneCat: SKNode, Character {
 
     // MARK: - Nodes
 
-    private let glow = SKShapeNode(circleOfRadius: 82)
     private let body = SKShapeNode(ellipseOf: CGSize(width: 104, height: 84))
     private let belly = SKShapeNode(ellipseOf: CGSize(width: 54, height: 44))
     private var pawL = SKShapeNode()
@@ -96,7 +95,6 @@ final class EarphoneCat: SKNode, Character {
 
     override init() {
         super.init()
-        buildGlow()
         buildTail()
         buildBody()
         buildHead()
@@ -111,16 +109,6 @@ final class EarphoneCat: SKNode, Character {
     }
 
     // MARK: - Construction
-
-    private func buildGlow() {
-        glow.fillColor = Palette.cableDefault.withAlphaComponent(0.15)
-        glow.strokeColor = .clear
-        glow.position = CGPoint(x: 0, y: -14)
-        glow.zPosition = -2
-        glow.blendMode = .add
-        glow.alpha = 0
-        addChild(glow)
-    }
 
     private func buildBody() {
         body.fillColor = Palette.fur
@@ -696,10 +684,6 @@ final class EarphoneCat: SKNode, Character {
         let cableColor = mix(color, with: .white, amount: 0.45)
         mainCable.strokeColor = cableColor
         budCables.strokeColor = cableColor
-        glow.fillColor = color.withAlphaComponent(0.15)
-        if glow.alpha == 0 {
-            glow.run(.fadeAlpha(to: 1, duration: 0.8))
-        }
     }
 
     private func earTwitch(_ ear: SKShapeNode) {
