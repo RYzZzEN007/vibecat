@@ -30,6 +30,16 @@ final class PixelBlackCat: SKNode, Character {
         var bud: NSColor
         var cable: NSColor
 
+        static func palette(forEyeColor id: String) -> CatPalette {
+            var palette = CatPalette.black
+            switch id {
+            case "Green": palette.iris = NSColor(red: 0.45, green: 0.82, blue: 0.40, alpha: 1)
+            case "Blue": palette.iris = NSColor(red: 0.45, green: 0.70, blue: 1.0, alpha: 1)
+            default: break
+            }
+            return palette
+        }
+
         static let black = CatPalette(
             ink: NSColor(red: 0.06, green: 0.06, blue: 0.08, alpha: 1),
             fur: NSColor(red: 0.16, green: 0.16, blue: 0.19, alpha: 1),

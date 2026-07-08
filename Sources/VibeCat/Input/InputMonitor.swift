@@ -20,6 +20,8 @@ final class InputMonitor {
     var huntRegionProvider: (() -> CGRect?)?
 
     private(set) var accessibilityGranted = false
+    /// Timestamp of the most recent user input (mouse motion or keypress).
+    private(set) var lastActivityAt = Date.timeIntervalSinceReferenceDate
 
     private var mouseTimer: Timer?
     private var keyMonitor: Any?
@@ -87,6 +89,7 @@ final class InputMonitor {
         // deliberately never touched (see privacy note above).
         keyMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown]) { [weak self] _ in
             self?.keyCount += 1
+            self?.lastActivityAt = Date.timeIntervalSinceReferenceDate
         }
     }
 
@@ -114,6 +117,9 @@ final class InputMonitor {
     private func sampleMouse() {
         let now = Date.timeIntervalSinceReferenceDate
         let location = NSEvent.mouseLocation
+        if hypot(location.x - lastMouse.x, location.y - lastMouse.y) > 4 {
+            lastActivityAt = now
+        }
         onMouseSample?(location)
         publishTypingRateIfDue(now: now)
 

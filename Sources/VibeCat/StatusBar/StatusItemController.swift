@@ -18,9 +18,29 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     var onSelectCharacter: ((String) -> Void)?
     var onSelectFur: ((FurVariant) -> Void)?
     var onToggleInputReactions: ((Bool) -> Void)?
+    var onTogglePeek: ((Bool) -> Void)?
+    var onToggleStretch: ((Bool) -> Void)?
+    var onToggleAgentWatch: ((Bool) -> Void)?
+    var onTogglePomodoro: (() -> Void)?
+    var onPomodoroSettings: (() -> Void)?
+    var onSetName: (() -> Void)?
+    var onSetReminder: (() -> Void)?
+    var onSelectEyeColor: ((String) -> Void)?
+    /// Set by the app delegate so the menu title reflects the session.
+    var pomodoroRunning = false
 
     private let inputReactionsItem = NSMenuItem(title: "React to Typing & Cursor",
                                                 action: #selector(toggleInputReactions), keyEquivalent: "")
+    private let peekItem = NSMenuItem(title: "Peek During Fullscreen",
+                                      action: #selector(togglePeek), keyEquivalent: "")
+    private let stretchItem = NSMenuItem(title: "Stretch Reminders",
+                                         action: #selector(toggleStretch), keyEquivalent: "")
+    private let agentWatchItem = NSMenuItem(title: "Watch Claude Agents (Experimental)",
+                                            action: #selector(toggleAgentWatch), keyEquivalent: "")
+    private let pomodoroItem = NSMenuItem(title: "Start Pomodoro",
+                                          action: #selector(togglePomodoro), keyEquivalent: "")
+    private let eyeColorMenu = NSMenu()
+    static let eyeColors = ["Amber", "Green", "Blue"]
 
     private let characterMenu = NSMenu()
     private let appearanceMenu = NSMenu()
@@ -64,10 +84,37 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             item.representedObject = variant.rawValue
             appearanceMenu.addItem(item)
         }
+        appearanceMenu.addItem(.separator())
+        let eyeItem = NSMenuItem(title: "Eye Color (Pixel Cat)", action: nil, keyEquivalent: "")
+        for color in Self.eyeColors {
+            let item = NSMenuItem(title: color, action: #selector(selectEyeColor(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = color
+            eyeColorMenu.addItem(item)
+        }
+        eyeItem.submenu = eyeColorMenu
+        appearanceMenu.addItem(eyeItem)
         appearanceItem.submenu = appearanceMenu
         menu.addItem(appearanceItem)
-        inputReactionsItem.target = self
-        menu.addItem(inputReactionsItem)
+        menu.addItem(.separator())
+
+        // Companion features.
+        for item in [inputReactionsItem, peekItem, stretchItem, agentWatchItem] {
+            item.target = self
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        pomodoroItem.target = self
+        menu.addItem(pomodoroItem)
+        let pomodoroSettings = NSMenuItem(title: "Pomodoro Settings…", action: #selector(pomodoroSettingsTapped), keyEquivalent: "")
+        pomodoroSettings.target = self
+        menu.addItem(pomodoroSettings)
+        let reminderItem = NSMenuItem(title: "Set Reminder…", action: #selector(setReminderTapped), keyEquivalent: "")
+        reminderItem.target = self
+        menu.addItem(reminderItem)
+        let nameItem = NSMenuItem(title: "Set Name…", action: #selector(setNameTapped), keyEquivalent: "")
+        nameItem.target = self
+        menu.addItem(nameItem)
         menu.addItem(.separator())
         launchAtLoginItem.target = self
         menu.addItem(launchAtLoginItem)
@@ -95,11 +142,55 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             item.state = (item.representedObject as? String) == preferences.furVariantID ? .on : .off
         }
         inputReactionsItem.state = preferences.inputReactionsEnabled ? .on : .off
+        peekItem.state = preferences.peekModeEnabled ? .on : .off
+        stretchItem.state = preferences.stretchRemindersEnabled ? .on : .off
+        agentWatchItem.state = preferences.agentWatchEnabled ? .on : .off
+        pomodoroItem.title = pomodoroRunning ? "Stop Pomodoro" : "Start Pomodoro (\(preferences.pomodoroWorkMinutes)/\(preferences.pomodoroBreakMinutes))"
+        for item in eyeColorMenu.items {
+            item.state = (item.representedObject as? String) == preferences.eyeColorID ? .on : .off
+        }
     }
 
     @objc private func toggleInputReactions() {
         preferences.inputReactionsEnabled.toggle()
         onToggleInputReactions?(preferences.inputReactionsEnabled)
+    }
+
+    @objc private func togglePeek() {
+        preferences.peekModeEnabled.toggle()
+        onTogglePeek?(preferences.peekModeEnabled)
+    }
+
+    @objc private func toggleStretch() {
+        preferences.stretchRemindersEnabled.toggle()
+        onToggleStretch?(preferences.stretchRemindersEnabled)
+    }
+
+    @objc private func toggleAgentWatch() {
+        preferences.agentWatchEnabled.toggle()
+        onToggleAgentWatch?(preferences.agentWatchEnabled)
+    }
+
+    @objc private func togglePomodoro() {
+        onTogglePomodoro?()
+    }
+
+    @objc private func pomodoroSettingsTapped() {
+        onPomodoroSettings?()
+    }
+
+    @objc private func setNameTapped() {
+        onSetName?()
+    }
+
+    @objc private func setReminderTapped() {
+        onSetReminder?()
+    }
+
+    @objc private func selectEyeColor(_ sender: NSMenuItem) {
+        guard let color = sender.representedObject as? String else { return }
+        preferences.eyeColorID = color
+        onSelectEyeColor?(color)
     }
 
     @objc private func selectCharacter(_ sender: NSMenuItem) {

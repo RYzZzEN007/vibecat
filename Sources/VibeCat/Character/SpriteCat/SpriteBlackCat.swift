@@ -625,6 +625,30 @@ final class SpriteBlackCat: SKNode, Character {
         }
     }
 
+    func onStretch() {
+        guard !isSleeping, !playingOneShot else { return }
+        // The pack's stretched-out lying frames (tail end of the lie-down
+        // row), plus an exaggerated horizontal stretch for comedy.
+        let all = library.frames(.lieDownSleep)
+        guard all.count >= 14 else { return }
+        let stretchFrames = Array(all[9...13]) + Array(all[9...13].reversed())
+        animator = Animator(frames: stretchFrames, fps: 6, loops: false,
+                            index: 0, accumulated: 0, completion: { [weak self] in
+            self?.playBaseLoop()
+        })
+        playingOneShot = true
+        if let first = stretchFrames.first { catSprite.texture = first }
+
+        catSprite.removeAction(forKey: "wiggle")
+        catSprite.run(.sequence([
+            .group([.scaleX(to: Self.displayScale * 1.14, duration: 0.6),
+                    .scaleY(to: Self.displayScale * 0.94, duration: 0.6)]),
+            .wait(forDuration: 0.7),
+            .group([.scaleX(to: Self.displayScale, duration: 0.4),
+                    .scaleY(to: Self.displayScale, duration: 0.4)])
+        ]), withKey: "wiggle")
+    }
+
     func onCelebrate() {
         guard !isSleeping else { return }
         playQuirk(.jumpBack, fps: 9)

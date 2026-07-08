@@ -44,12 +44,25 @@ cp -R build/VibeCat.app /Applications/
 
 VibeCat is a menu-bar app (no Dock icon). Look for the little cat-head glyph in the menu bar: now-playing line, hide/show, always-on-top, reset position, launch at login, quit.
 
+## Companion mode
+
+Beyond music, the cat keeps you company:
+
+- **Input reactions** — faces your cursor while idle; sustained typing with no music makes it knead its paws at your typing speed; burst typing triggers a comic overheat; playing the cursor near the cat provokes a pounce (rate-limited); dragging it gives mochi stretch + shake wobble + jelly landing.
+- **Peek mode** — when the frontmost app goes fullscreen (video etc.), the cat slides off-screen leaving just ears and eyes peeking; returns when fullscreen ends.
+- **Care** — greets you by name on launch and first activity of the day; stretch reminders after N minutes of continuous activity (default 45, click the cat to snooze); "Set Reminder…" delivers your note at the chosen time with a hop and a speech bubble; naps after 5 idle minutes with no music.
+- **Pomodoro** — start/stop from the menu bar (default 25/5, configurable); a tiny timer chip floats beside the cat, which looks focused during work blocks and celebrates breaks.
+- **Agent watch (experimental)** — notices running `claude` CLI processes; the cat "thinks along" while an agent works and does a happy jump with a "done!" bubble when a substantial session finishes.
+
+Every feature has a menu-bar toggle, persisted in UserDefaults.
+
 ### Permissions it will ask for
 
 | Dialog | Why | When |
 |---|---|---|
 | **Automation → Spotify** | Read-only AppleScript queries for track metadata and artwork URL. VibeCat never controls playback. | First launch with Spotify running |
 | **Screen & System Audio Recording** | ScreenCaptureKit per-app *audio* capture of Spotify — this is what beat detection listens to. Nothing is recorded or stored; samples are analyzed and discarded in real time. | First time music plays |
+| **Accessibility** | The typing-reaction monitor counts keystrokes **per second and nothing else** — key identity is never read, inspected, logged, or stored (the handler is a bare counter increment; see `InputMonitor.swift`). Deny it and everything except typing reactions still works. | First launch with input reactions enabled |
 
 If you decline the audio permission the cat still works (sleep/idle/play states, theming, petting) — it just vibes without beat-accurate motion. Grant it later under System Settings → Privacy & Security → Screen & System Audio Recording, then relaunch.
 

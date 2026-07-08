@@ -28,6 +28,67 @@ final class Preferences {
         set { defaults.set(newValue, forKey: "inputReactionsEnabled") }
     }
 
+    var userName: String {
+        get { defaults.string(forKey: "userName") ?? "Dhruv" }
+        set { defaults.set(newValue, forKey: "userName") }
+    }
+
+    var peekModeEnabled: Bool {
+        get { defaults.object(forKey: "peekModeEnabled") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "peekModeEnabled") }
+    }
+
+    var stretchRemindersEnabled: Bool {
+        get { defaults.object(forKey: "stretchRemindersEnabled") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "stretchRemindersEnabled") }
+    }
+
+    var stretchIntervalMinutes: Int {
+        get { max(5, defaults.object(forKey: "stretchIntervalMinutes") as? Int ?? 45) }
+        set { defaults.set(newValue, forKey: "stretchIntervalMinutes") }
+    }
+
+    var agentWatchEnabled: Bool {
+        get { defaults.object(forKey: "agentWatchEnabled") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "agentWatchEnabled") }
+    }
+
+    var lastGreetingDay: Date? {
+        get { defaults.object(forKey: "lastGreetingDay") as? Date }
+        set { defaults.set(newValue, forKey: "lastGreetingDay") }
+    }
+
+    struct Reminder: Codable {
+        let text: String
+        let date: Date
+    }
+
+    var reminders: [Reminder] {
+        get {
+            guard let data = defaults.data(forKey: "reminders"),
+                  let decoded = try? JSONDecoder().decode([Reminder].self, from: data) else { return [] }
+            return decoded
+        }
+        set {
+            defaults.set((try? JSONEncoder().encode(newValue)) ?? Data(), forKey: "reminders")
+        }
+    }
+
+    var pomodoroWorkMinutes: Int {
+        get { max(1, defaults.object(forKey: "pomodoroWorkMinutes") as? Int ?? 25) }
+        set { defaults.set(newValue, forKey: "pomodoroWorkMinutes") }
+    }
+
+    var pomodoroBreakMinutes: Int {
+        get { max(1, defaults.object(forKey: "pomodoroBreakMinutes") as? Int ?? 5) }
+        set { defaults.set(newValue, forKey: "pomodoroBreakMinutes") }
+    }
+
+    var eyeColorID: String {
+        get { defaults.string(forKey: "eyeColor") ?? "Amber" }
+        set { defaults.set(newValue, forKey: "eyeColor") }
+    }
+
     var characterVisible: Bool {
         get { defaults.object(forKey: Key.visible) as? Bool ?? true }
         set { defaults.set(newValue, forKey: Key.visible) }

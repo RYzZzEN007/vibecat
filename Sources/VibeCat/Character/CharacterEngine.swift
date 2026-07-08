@@ -21,14 +21,81 @@ final class CharacterEngine: NSObject, SKSceneDelegate {
     private var lastUpdateTime: TimeInterval?
     private var recentTrackChanges: [TimeInterval] = []
 
+    private let bubble = SpeechBubbleNode()
+    private let timerChip = SKLabelNode(fontNamed: "Menlo-Bold")
+    private var napping = false
+    private var lastPlayback: PlaybackState = .closed
+    private var agentThinking = false
+    private var pomodoroFocus = false
+
     init(character: Character, sceneSize: CGSize) {
         self.character = character
         scene = SKScene(size: sceneSize)
         scene.backgroundColor = .clear
         character.node.position = CGPoint(x: sceneSize.width / 2, y: sceneSize.height / 2 - 6)
         scene.addChild(character.node)
+
+        bubble.position = CGPoint(x: sceneSize.width / 2, y: sceneSize.height - 22)
+        scene.addChild(bubble)
+
+        timerChip.fontSize = 11
+        timerChip.fontColor = NSColor(red: 0.95, green: 0.95, blue: 0.95, alpha: 1)
+        timerChip.position = CGPoint(x: 34, y: 18)
+        timerChip.zPosition = 50
+        timerChip.alpha = 0
+        scene.addChild(timerChip)
+
         super.init()
         scene.delegate = self
+    }
+
+    // MARK: - Companion overlays & care
+
+    var isBubbleVisible: Bool { bubble.isShowing }
+
+    func showBubble(_ text: String, duration: TimeInterval) {
+        bubble.show(text, duration: duration, sceneWidth: scene.size.width)
+    }
+
+    func dismissBubble() {
+        bubble.dismiss()
+    }
+
+    /// Idle-away nap: sleeps even though Spotify is merely paused/open.
+    func setNapping(_ value: Bool) {
+        guard napping != value else { return }
+        napping = value
+        apply(playback: lastPlayback)
+    }
+
+    func stretchReminder() {
+        guard !isSleepingState else { return }
+        character.onStretch()
+    }
+
+    func celebrate() {
+        character.onCelebrate()
+    }
+
+    func setAgentThinking(_ active: Bool) {
+        agentThinking = active
+        character.setThinkingAlong(agentThinking || pomodoroFocus)
+    }
+
+    func setPomodoroFocus(_ active: Bool) {
+        pomodoroFocus = active
+        character.setThinkingAlong(agentThinking || pomodoroFocus)
+    }
+
+    func setTimerChip(text: String?) {
+        if let text {
+            timerChip.text = text
+            if timerChip.alpha == 0 {
+                timerChip.run(.fadeAlpha(to: 0.9, duration: 0.3))
+            }
+        } else if timerChip.alpha > 0 {
+            timerChip.run(.fadeAlpha(to: 0, duration: 0.3))
+        }
     }
 
     /// Character's interactive bounds in scene coordinates.
@@ -40,11 +107,12 @@ final class CharacterEngine: NSObject, SKSceneDelegate {
     // MARK: - Inputs
 
     func apply(playback: PlaybackState) {
+        lastPlayback = playback
         switch playback {
         case .closed, .stopped:
             setState(.sleeping)
         case .paused:
-            setState(.idle)
+            setState(napping ? .sleeping : .idle)
         case .playing:
             setState(.vibing(energy: energy))
         }

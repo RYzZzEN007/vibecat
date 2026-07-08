@@ -125,6 +125,30 @@ final class OverlayWindowController {
         ))
     }
 
+    // MARK: - Peek mode
+
+    private var prePeekOrigin: CGPoint?
+
+    /// Slides the window mostly below the screen edge so only the top of
+    /// the character (ears + eyes) peeks up — used during fullscreen video.
+    func setPeeking(_ peeking: Bool) {
+        if peeking {
+            guard prePeekOrigin == nil, let screen = window.screen ?? NSScreen.main else { return }
+            prePeekOrigin = window.frame.origin
+            var frame = window.frame
+            frame.origin.y = screen.frame.minY - (Self.windowSize.height - 100)
+            window.setFrame(frame, display: true, animate: true)
+        } else if let restore = prePeekOrigin {
+            prePeekOrigin = nil
+            var frame = window.frame
+            frame.origin = restore
+            window.setFrame(frame, display: true, animate: true)
+            clampToScreen()
+        }
+    }
+
+    var isPeeking: Bool { prePeekOrigin != nil }
+
     /// Clamps the window so at least a paw's worth of character stays on
     /// screen after display changes.
     func clampToScreen() {

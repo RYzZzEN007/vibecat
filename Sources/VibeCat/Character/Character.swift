@@ -56,6 +56,8 @@ protocol Character: AnyObject {
     /// A reminder/celebration moment: hop + optional speech bubble text is
     /// handled by the engine; characters add their flourish.
     func onCelebrate()
+    /// Stretch-reminder moment: an exaggerated stretch.
+    func onStretch()
     /// Agent-thinking ambience (subtle, layered under everything).
     func setThinkingAlong(_ active: Bool)
 }
@@ -67,5 +69,6 @@ extension Character {
     func onCursorHunt() {}
     func setDragVelocity(_ velocity: CGVector) {}
     func onCelebrate() {}
+    func onStretch() {}
     func setThinkingAlong(_ active: Bool) {}
 }

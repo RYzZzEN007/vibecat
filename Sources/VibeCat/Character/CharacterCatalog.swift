@@ -19,7 +19,13 @@ enum CharacterCatalog {
             Log.error("Sprite pack not found (assets/catpack) — falling back to Pixel Black Cat")
             return PixelBlackCat()
         }),
-        Entry(id: "pixel-black-cat", displayName: "Pixel Black Cat", make: { _ in PixelBlackCat() }),
+        Entry(id: "pixel-black-cat", displayName: "Pixel Black Cat", make: { prefs in
+            let cat = PixelBlackCat()
+            if prefs.eyeColorID != "Amber" {
+                cat.applyPalette(.palette(forEyeColor: prefs.eyeColorID))
+            }
+            return cat
+        }),
         Entry(id: "earphone-cat", displayName: "Earphone Cat", make: { _ in EarphoneCat() })
     ]
 
