@@ -17,6 +17,10 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     var onResetPosition: (() -> Void)?
     var onSelectCharacter: ((String) -> Void)?
     var onSelectFur: ((FurVariant) -> Void)?
+    var onToggleInputReactions: ((Bool) -> Void)?
+
+    private let inputReactionsItem = NSMenuItem(title: "React to Typing & Cursor",
+                                                action: #selector(toggleInputReactions), keyEquivalent: "")
 
     private let characterMenu = NSMenu()
     private let appearanceMenu = NSMenu()
@@ -62,6 +66,8 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         }
         appearanceItem.submenu = appearanceMenu
         menu.addItem(appearanceItem)
+        inputReactionsItem.target = self
+        menu.addItem(inputReactionsItem)
         menu.addItem(.separator())
         launchAtLoginItem.target = self
         menu.addItem(launchAtLoginItem)
@@ -88,6 +94,12 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         for item in appearanceMenu.items {
             item.state = (item.representedObject as? String) == preferences.furVariantID ? .on : .off
         }
+        inputReactionsItem.state = preferences.inputReactionsEnabled ? .on : .off
+    }
+
+    @objc private func toggleInputReactions() {
+        preferences.inputReactionsEnabled.toggle()
+        onToggleInputReactions?(preferences.inputReactionsEnabled)
     }
 
     @objc private func selectCharacter(_ sender: NSMenuItem) {

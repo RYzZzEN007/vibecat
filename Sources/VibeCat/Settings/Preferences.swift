@@ -23,6 +23,11 @@ final class Preferences {
         set { defaults.set(newValue, forKey: Key.furVariant) }
     }
 
+    var inputReactionsEnabled: Bool {
+        get { defaults.object(forKey: "inputReactionsEnabled") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "inputReactionsEnabled") }
+    }
+
     var characterVisible: Bool {
         get { defaults.object(forKey: Key.visible) as? Bool ?? true }
         set { defaults.set(newValue, forKey: Key.visible) }

@@ -53,6 +53,19 @@ final class SpriteBlackCat: SKNode, Character {
     private var beatCount = 0
     private var clock: TimeInterval = 0
 
+    // Companion-mode state.
+    private enum Facing { case front, left, right }
+    private var facing: Facing = .front
+    private var cursorPoint: CGPoint?
+    private var kneading = false
+    private var kneadIntensity: Float = 0
+    private var overheatedUntil: TimeInterval = 0
+    private var dragVelocity = CGVector.zero
+    private var dragFlipCount = 0
+    private var lastDragSign: CGFloat = 0
+    private var lastDragFlipAt: TimeInterval = 0
+    private var thinkingAlong = false
+
     // MARK: - Character conformance
 
     var node: SKNode { self }
@@ -243,10 +256,27 @@ final class SpriteBlackCat: SKNode, Character {
         case .sleeping:
             play(.sleepCurledLeft, fps: 1.4)
         case .idle:
-            play(.tailWagSitFront, fps: 5)
+            if kneading, overheatedUntil < clock {
+                // Kneading: alternate left/right paw presses, speed follows
+                // the typing rate.
+                let frames = library.frames(.pawSwipeLeftSitFront) + library.frames(.pawSwipeRightSitFront)
+                animator = Animator(frames: frames, fps: 6 + 8 * Double(kneadIntensity),
+                                    loops: true, index: 0, accumulated: 0, completion: nil)
+                if let first = frames.first { catSprite.texture = first }
+            } else {
+                switch facing {
+                case .front: play(.tailWagSitFront, fps: idleFrameRate)
+                case .left: play(.tailWagSitLeft, fps: idleFrameRate)
+                case .right: play(.tailWagSitRight, fps: idleFrameRate)
+                }
+            }
         case .vibing:
             play(.tailWagSitFront, fps: vibingFrameRate)
         }
+    }
+
+    private var idleFrameRate: Double {
+        thinkingAlong ? 3.5 : 5
     }
 
     /// Loop frame rate rides the music's energy — the artist frames dance
@@ -496,7 +526,144 @@ final class SpriteBlackCat: SKNode, Character {
         }
     }
 
+    // MARK: - Companion-mode hooks
+
+    func setCursorPosition(_ position: CGPoint?) {
+        cursorPoint = position
+    }
+
+    func setKneading(active: Bool, intensity: Float) {
+        kneadIntensity = intensity
+        guard active != kneading else { return }
+        kneading = active
+        if !playingOneShot, case .idle = state {
+            playBaseLoop()
+        }
+    }
+
+    func onTypingBurst() {
+        guard !isSleeping else { return }
+        if isVibing {
+            // Music stays the star: just a quick double-shimmy acknowledgment.
+            catSprite.removeAction(forKey: "judder")
+            catSprite.run(.sequence([
+                .moveBy(x: 4, y: 0, duration: 0.06), .moveBy(x: -8, y: 0, duration: 0.08),
+                .moveBy(x: 4, y: 0, duration: 0.06)
+            ]), withKey: "judder")
+            return
+        }
+        // Comic overheat: ruffled hiss, then a recovering yawn.
+        overheatedUntil = clock + 3
+        play(.hissLeft, fps: 5, loops: false, repeats: 2) { [weak self] in
+            guard let self else { return }
+            self.playQuirk(.yawnSit, fps: 7)
+        }
+        catSprite.removeAction(forKey: "judder")
+        var judder: [SKAction] = []
+        for i in 0..<6 {
+            judder.append(.moveBy(x: (i % 2 == 0 ? 3 : -3), y: 0, duration: 0.06))
+        }
+        judder.append(.move(to: .zero, duration: 0.08))
+        catSprite.run(.sequence(judder), withKey: "judder")
+    }
+
+    func onCursorHunt() {
+        guard case .idle = state, !playingOneShot else { return }
+        // Pounce-ready: crouch wiggle, eyes on the cursor, then a swipe.
+        let side: CatAnimation = (cursorPoint?.x ?? 0) < 0 ? .pawSwipeLeftSitFront : .pawSwipeRightSitFront
+        catSprite.removeAction(forKey: "wiggle")
+        let wiggle = SKAction.sequence([
+            .scaleY(to: Self.displayScale * 0.94, duration: 0.16),
+            .scaleY(to: Self.displayScale * 0.97, duration: 0.12),
+            .scaleY(to: Self.displayScale * 0.94, duration: 0.12),
+            .scaleY(to: Self.displayScale, duration: 0.14)
+        ])
+        catSprite.run(wiggle, withKey: "wiggle")
+        playQuirk(side, fps: 12)
+    }
+
+    func setDragVelocity(_ velocity: CGVector) {
+        let time = clock
+        if velocity == .zero {
+            dragVelocity = .zero
+            dragFlipCount = 0
+            catSprite.removeAction(forKey: "mochi")
+            catSprite.run(.group([
+                .rotate(toAngle: 0, duration: 0.18),
+                .scaleX(to: Self.displayScale, duration: 0.18),
+                .scaleY(to: Self.displayScale, duration: 0.18)
+            ]), withKey: "mochi")
+            return
+        }
+        dragVelocity = velocity
+
+        // Shake detection: rapid horizontal direction flips.
+        let sign: CGFloat = velocity.dx > 0 ? 1 : -1
+        if sign != lastDragSign, abs(velocity.dx) > 250 {
+            if time - lastDragFlipAt > 0.8 { dragFlipCount = 0 }
+            lastDragFlipAt = time
+            dragFlipCount += 1
+            lastDragSign = sign
+            if dragFlipCount >= 3 {
+                dragFlipCount = 0
+                catSprite.removeAction(forKey: "wiggle")
+                catSprite.run(.sequence([
+                    .rotate(toAngle: 0.14, duration: 0.08),
+                    .rotate(toAngle: -0.12, duration: 0.1),
+                    .rotate(toAngle: 0.07, duration: 0.1),
+                    .rotate(toAngle: 0, duration: 0.12)
+                ]), withKey: "wiggle")
+            }
+        }
+    }
+
+    func setThinkingAlong(_ active: Bool) {
+        guard active != thinkingAlong else { return }
+        thinkingAlong = active
+        if case .idle = state, !playingOneShot {
+            playBaseLoop()
+        }
+    }
+
+    func onCelebrate() {
+        guard !isSleeping else { return }
+        playQuirk(.jumpBack, fps: 9)
+        removeAction(forKey: "hop")
+        let hop = SKAction.sequence([
+            .moveBy(x: 0, y: 14, duration: 0.14),
+            .moveBy(x: 0, y: -14, duration: 0.18)
+        ])
+        hop.timingMode = .easeOut
+        run(.sequence([hop, hop]), withKey: "hop")
+    }
+
+    // MARK: - Quirk scheduling
+
     private func scheduleQuirks() {
+        // Mochi stretch follows the live drag velocity every frame.
+        if dragVelocity != .zero {
+            let stretch = min(0.14, abs(dragVelocity.dx) / 3500)
+            let lean = max(-0.12, min(0.12, dragVelocity.dx / 4500))
+            catSprite.xScale = Self.displayScale * (1 + stretch)
+            catSprite.yScale = Self.displayScale * (1 - stretch * 0.7)
+            catSprite.zRotation = -lean
+        }
+
+        // Face the cursor while idle (composes with everything awake;
+        // kneading keeps the front-facing paws).
+        if case .idle = state, !kneading {
+            let newFacing: Facing
+            if let cursor = cursorPoint, abs(cursor.x) > 60, abs(cursor.x) < 500 {
+                newFacing = cursor.x < 0 ? .left : .right
+            } else {
+                newFacing = .front
+            }
+            if newFacing != facing {
+                facing = newFacing
+                if !playingOneShot { playBaseLoop() }
+            }
+        }
+
         guard case .idle = state, !playingOneShot, clock >= nextIdleQuirk else { return }
         nextIdleQuirk = clock + .random(in: 8...20)
         let quirks: [(CatAnimation, Double)] = [

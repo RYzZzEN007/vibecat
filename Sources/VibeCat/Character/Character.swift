@@ -37,4 +37,35 @@ protocol Character: AnyObject {
     func setAccentColor(_ color: NSColor)
     /// Driven once per rendered frame.
     func update(deltaTime: TimeInterval, currentTime: TimeInterval)
+
+    // MARK: Companion-mode hooks (optional — default no-ops)
+
+    /// Cursor position in the character's root coordinate space, or nil
+    /// when unknown. Characters may glance at / turn toward it.
+    func setCursorPosition(_ position: CGPoint?)
+    /// Sustained typing with no music → kneading. `intensity` 0…1 follows
+    /// the typing rate.
+    func setKneading(active: Bool, intensity: Float)
+    /// Rapid burst typing → brief comic overheat.
+    func onTypingBurst()
+    /// Fast cursor play near the character → pounce-ready crouch.
+    func onCursorHunt()
+    /// Live drag telemetry for mochi stretch/wobble; `velocity` in pt/s in
+    /// root space. Called with .zero when the drag ends.
+    func setDragVelocity(_ velocity: CGVector)
+    /// A reminder/celebration moment: hop + optional speech bubble text is
+    /// handled by the engine; characters add their flourish.
+    func onCelebrate()
+    /// Agent-thinking ambience (subtle, layered under everything).
+    func setThinkingAlong(_ active: Bool)
+}
+
+extension Character {
+    func setCursorPosition(_ position: CGPoint?) {}
+    func setKneading(active: Bool, intensity: Float) {}
+    func onTypingBurst() {}
+    func onCursorHunt() {}
+    func setDragVelocity(_ velocity: CGVector) {}
+    func onCelebrate() {}
+    func setThinkingAlong(_ active: Bool) {}
 }

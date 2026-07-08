@@ -78,6 +78,45 @@ final class CharacterEngine: NSObject, SKSceneDelegate {
         character.onPet(gesture)
     }
 
+    // MARK: - Companion inputs (priority: petting > dragging > reminders >
+    // pomodoro > vibing > hunt > kneading > agent-thinking > idle > sleep)
+
+    var isSleepingState: Bool {
+        if case .sleeping = state { return true }
+        return false
+    }
+
+    func cursorMoved(toRootPoint point: CGPoint?) {
+        guard !isSleepingState else { return }
+        character.setCursorPosition(point)
+    }
+
+    func typingRateChanged(_ rate: Double) {
+        // Kneading needs quiet: never while music plays or asleep.
+        guard case .idle = state else {
+            character.setKneading(active: false, intensity: 0)
+            return
+        }
+        let active = rate >= 1.5
+        let intensity = Float(min(1, max(0, (rate - 1.5) / 6.5)))
+        character.setKneading(active: active, intensity: intensity)
+    }
+
+    func typingBurst() {
+        guard !isSleepingState else { return }
+        character.onTypingBurst()
+    }
+
+    func cursorHunt() {
+        // Music stays the star — hunting only interrupts idle.
+        guard case .idle = state else { return }
+        character.onCursorHunt()
+    }
+
+    func dragVelocityChanged(_ velocity: CGVector) {
+        character.setDragVelocity(velocity)
+    }
+
     func droppedAfterDrag() {
         character.onDropped()
     }

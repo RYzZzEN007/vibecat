@@ -16,6 +16,17 @@ final class OverlayWindowController {
     var petHandler: ((PetGesture) -> Void)?
     /// The user finished dragging the character (Phase 5 adds persistence).
     var dragEndedHandler: (() -> Void)?
+    /// Live drag velocity in pt/s for mochi stretch (zero on release).
+    var dragVelocityHandler: ((CGVector) -> Void)?
+    private var lastDragTime: TimeInterval = 0
+
+    /// Character's interactive bounds in screen coordinates.
+    var characterScreenRect: CGRect {
+        CGRect(x: window.frame.origin.x + sceneHitRect.origin.x,
+               y: window.frame.origin.y + sceneHitRect.origin.y,
+               width: sceneHitRect.width,
+               height: sceneHitRect.height)
+    }
 
     /// Character interactive bounds in scene coordinates.
     private var sceneHitRect: CGRect = .zero
@@ -221,11 +232,17 @@ final class OverlayWindowController {
         window.setFrameOrigin(CGPoint(x: window.frame.origin.x + dx,
                                       y: window.frame.origin.y + dy))
         dragStartLocation = now
+
+        let time = Date.timeIntervalSinceReferenceDate
+        let dt = max(0.008, time - lastDragTime)
+        lastDragTime = time
+        dragVelocityHandler?(CGVector(dx: dx / dt, dy: dy / dt))
     }
 
     private func handleMouseUp() {
         if didDrag {
             persistPosition()
+            dragVelocityHandler?(.zero)
             dragEndedHandler?()
         } else {
             petHandler?(.click)

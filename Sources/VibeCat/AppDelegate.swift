@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let audio = AudioAnalyzer()
     private let themer = ArtworkThemer()
     private let preferences = Preferences()
+    private let inputMonitor = InputMonitor()
     private var systemObservers: [Any] = []
     private var currentAccent: NSColor?
 
@@ -37,6 +38,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             overlay.setVisible(false)
         }
         observeSystemChanges(overlay: overlay)
+
+        wireInputReactions(overlay: overlay)
 
         playback.start()
         engine.apply(playback: playback.state)
@@ -82,11 +85,56 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Mouse/typing reactions. The global key monitor needs the user to
+    /// grant Accessibility; everything degrades gracefully without it.
+    private func wireInputReactions(overlay: OverlayWindowController) {
+        inputMonitor.huntRegionProvider = { [weak overlay] in
+            overlay?.characterScreenRect
+        }
+        inputMonitor.onMouseSample = { [weak self, weak overlay] screenPoint in
+            guard let self, let overlay, let engine = self.engine else { return }
+            // Screen → character-root coordinates.
+            let origin = overlay.window.frame.origin
+            let sceneSize = OverlayWindowController.windowSize
+            let rootPoint = CGPoint(
+                x: screenPoint.x - origin.x - sceneSize.width / 2,
+                y: screenPoint.y - origin.y - (sceneSize.height / 2 - 6)
+            )
+            engine.cursorMoved(toRootPoint: rootPoint)
+        }
+        inputMonitor.onTypingRate = { [weak self] rate in
+            self?.engine?.typingRateChanged(rate)
+        }
+        inputMonitor.onTypingBurst = { [weak self] in
+            self?.engine?.typingBurst()
+        }
+        inputMonitor.onCursorHunt = { [weak self] in
+            self?.engine?.cursorHunt()
+        }
+        overlay.dragVelocityHandler = { [weak self] velocity in
+            self?.engine?.dragVelocityChanged(velocity)
+        }
+        if preferences.inputReactionsEnabled {
+            inputMonitor.start(promptForPermission: true)
+        }
+    }
+
+    private func syncInputMonitorSuspension(playbackState: PlaybackState) {
+        guard preferences.inputReactionsEnabled else { return }
+        // All input polling stops while the character sleeps.
+        if playbackState == .closed || playbackState == .stopped {
+            inputMonitor.suspend()
+        } else {
+            inputMonitor.resume()
+        }
+    }
+
     private func wirePlayback() {
         playback.onChange = { [weak self] state, track in
             self?.engine?.apply(playback: state)
             self?.audio.setActive(state == .playing)
             self?.statusBar?.update(nowPlaying: self?.nowPlayingText(state: state, track: track))
+            self?.syncInputMonitorSuspension(playbackState: state)
         }
         playback.onTrackChange = { [weak self] track in
             self?.engine?.trackChanged()
@@ -119,6 +167,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         statusBar.onSelectCharacter = { [weak self] id in
             self?.activateCharacter(id: id)
+        }
+        statusBar.onToggleInputReactions = { [weak self] enabled in
+            guard let self else { return }
+            if enabled {
+                self.inputMonitor.start(promptForPermission: true)
+                self.syncInputMonitorSuspension(playbackState: self.playback.state)
+            } else {
+                self.inputMonitor.suspend()
+                self.engine?.typingRateChanged(0)
+                self.engine?.cursorMoved(toRootPoint: nil)
+            }
         }
         statusBar.onSelectFur = { [weak self] variant in
             if let sprite = self?.engine?.character as? SpriteBlackCat {
