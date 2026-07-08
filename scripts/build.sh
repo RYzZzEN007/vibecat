@@ -13,6 +13,13 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp ".build/$CONFIG/VibeCat" "$APP/Contents/MacOS/VibeCat"
 cp Support/Info.plist "$APP/Contents/Info.plist"
 
+# Bundle the sprite pack sheets when present (assets/catpack is not in git;
+# users supply their own pack — see README).
+if compgen -G "assets/catpack/PACK/cat*.png" > /dev/null; then
+    mkdir -p "$APP/Contents/Resources/catpack"
+    cp assets/catpack/PACK/cat*.png "$APP/Contents/Resources/catpack/"
+fi
+
 # Ad-hoc signature — enough for local running and stable TCC permission grants.
 codesign --force --sign - "$APP"
 

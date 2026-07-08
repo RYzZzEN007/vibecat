@@ -33,7 +33,7 @@ final class PreviewRenderDelegate: NSObject, NSApplicationDelegate {
                 container.setScale(2)
                 scene.addChild(container)
 
-                let character = entry.make()
+                let character = entry.make(Preferences())
                 character.setState(state, animated: false)
                 container.addChild(character.node)
 

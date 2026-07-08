@@ -10,7 +10,18 @@ A tiny animated cat wearing wired earphones that lives on your macOS desktop and
 - **Album-art theming** → the dominant color of the current cover tints the earphone cable and a soft glow behind the cat.
 - **Petting** → hover for an ear wiggle, click for a happy squint and purr wiggle. Drag the cat anywhere; it squashes and stretches on landing and remembers its spot per display.
 
-Everything is drawn in code (SpriteKit shape nodes) — no image assets, no web views, no third-party dependencies. Clone and build with nothing but the Swift toolchain.
+Three characters are included: **Sprite Cat** (default — an artist-made 64×64 pixel-art sprite pack with 66 animations, black/ginger/white fur variants, pixel headphones tinted by album art, and beat-synced music-note particles), plus two fully code-drawn cats (Pixel Black Cat and Earphone Cat) that build with zero assets.
+
+### Sprite pack (not included in the repo)
+
+The sprite sheets live in `assets/catpack/PACK/` and are **not committed** (no
+redistribution license was found in the pack). Supply your own copy of the
+pack — the loader expects `cat 1/2/3 (64х64).png` sheets (14×72 grid of 64px
+frames; see [docs/animation-map.json](docs/animation-map.json) for the layout)
+— or use the code-drawn characters, which need nothing.
+
+> **Credits**: cat sprite pack by _[pack author — fill in name/URL]_. All
+> rights remain with the original artist.
 
 ## Requirements
 

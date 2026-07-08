@@ -10,11 +10,17 @@ final class Preferences {
         static let visible = "characterVisible"
         static let alwaysOnTop = "alwaysOnTop"
         static let selectedCharacter = "selectedCharacter"
+        static let furVariant = "furVariant"
     }
 
     var selectedCharacterID: String {
         get { defaults.string(forKey: Key.selectedCharacter) ?? CharacterCatalog.defaultID }
         set { defaults.set(newValue, forKey: Key.selectedCharacter) }
+    }
+
+    var furVariantID: String {
+        get { defaults.string(forKey: Key.furVariant) ?? FurVariant.black.rawValue }
+        set { defaults.set(newValue, forKey: Key.furVariant) }
     }
 
     var characterVisible: Bool {

@@ -16,8 +16,10 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     var onToggleAlwaysOnTop: ((Bool) -> Void)?
     var onResetPosition: (() -> Void)?
     var onSelectCharacter: ((String) -> Void)?
+    var onSelectFur: ((FurVariant) -> Void)?
 
     private let characterMenu = NSMenu()
+    private let appearanceMenu = NSMenu()
 
     init(preferences: Preferences) {
         self.preferences = preferences
@@ -50,6 +52,16 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         }
         characterItem.submenu = characterMenu
         menu.addItem(characterItem)
+
+        let appearanceItem = NSMenuItem(title: "Appearance", action: nil, keyEquivalent: "")
+        for variant in FurVariant.allCases {
+            let item = NSMenuItem(title: "\(variant.displayName) Fur", action: #selector(selectFur(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = variant.rawValue
+            appearanceMenu.addItem(item)
+        }
+        appearanceItem.submenu = appearanceMenu
+        menu.addItem(appearanceItem)
         menu.addItem(.separator())
         launchAtLoginItem.target = self
         menu.addItem(launchAtLoginItem)
@@ -73,6 +85,9 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         for item in characterMenu.items {
             item.state = (item.representedObject as? String) == preferences.selectedCharacterID ? .on : .off
         }
+        for item in appearanceMenu.items {
+            item.state = (item.representedObject as? String) == preferences.furVariantID ? .on : .off
+        }
     }
 
     @objc private func selectCharacter(_ sender: NSMenuItem) {
@@ -80,6 +95,14 @@ final class StatusItemController: NSObject, NSMenuDelegate {
               id != preferences.selectedCharacterID else { return }
         preferences.selectedCharacterID = id
         onSelectCharacter?(id)
+    }
+
+    @objc private func selectFur(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String,
+              let variant = FurVariant(rawValue: raw),
+              raw != preferences.furVariantID else { return }
+        preferences.furVariantID = raw
+        onSelectFur?(variant)
     }
 
     // MARK: - Actions

@@ -5,17 +5,25 @@ enum CharacterCatalog {
     struct Entry {
         let id: String
         let displayName: String
-        let make: () -> Character
+        let make: (Preferences) -> Character
     }
 
-    static let defaultID = "pixel-black-cat"
+    static let defaultID = "sprite-cat"
 
     static let all: [Entry] = [
-        Entry(id: "pixel-black-cat", displayName: "Pixel Black Cat", make: { PixelBlackCat() }),
-        Entry(id: "earphone-cat", displayName: "Earphone Cat", make: { EarphoneCat() })
+        Entry(id: "sprite-cat", displayName: "Sprite Cat", make: { prefs in
+            let variant = FurVariant(rawValue: prefs.furVariantID) ?? .black
+            if let sprite = SpriteBlackCat.makeIfAvailable(variant: variant) {
+                return sprite
+            }
+            Log.error("Sprite pack not found (assets/catpack) — falling back to Pixel Black Cat")
+            return PixelBlackCat()
+        }),
+        Entry(id: "pixel-black-cat", displayName: "Pixel Black Cat", make: { _ in PixelBlackCat() }),
+        Entry(id: "earphone-cat", displayName: "Earphone Cat", make: { _ in EarphoneCat() })
     ]
 
-    static func make(id: String) -> Character {
-        (all.first { $0.id == id } ?? all[0]).make()
+    static func make(id: String, preferences: Preferences) -> Character {
+        (all.first { $0.id == id } ?? all[0]).make(preferences)
     }
 }

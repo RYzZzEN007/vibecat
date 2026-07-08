@@ -12,7 +12,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var currentAccent: NSColor?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let engine = CharacterEngine(character: CharacterCatalog.make(id: preferences.selectedCharacterID),
+        let engine = CharacterEngine(character: CharacterCatalog.make(id: preferences.selectedCharacterID,
+                                                                      preferences: preferences),
                                      sceneSize: OverlayWindowController.windowSize)
         let overlay = OverlayWindowController(scene: engine.scene)
         engine.renderControl = overlay
@@ -57,7 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// references `self?.engine`, so nothing else needs to be re-hooked.
     private func activateCharacter(id: String) {
         guard let overlay else { return }
-        let engine = CharacterEngine(character: CharacterCatalog.make(id: id),
+        let engine = CharacterEngine(character: CharacterCatalog.make(id: id, preferences: preferences),
                                      sceneSize: OverlayWindowController.windowSize)
         engine.renderControl = overlay
         self.engine = engine
@@ -118,6 +119,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         statusBar.onSelectCharacter = { [weak self] id in
             self?.activateCharacter(id: id)
+        }
+        statusBar.onSelectFur = { [weak self] variant in
+            if let sprite = self?.engine?.character as? SpriteBlackCat {
+                sprite.applyVariant(variant)
+            } else if self?.preferences.selectedCharacterID == CharacterCatalog.defaultID {
+                self?.activateCharacter(id: CharacterCatalog.defaultID)
+            }
         }
     }
 
